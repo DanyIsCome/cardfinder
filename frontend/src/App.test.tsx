@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { act, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { http, HttpResponse } from 'msw'
+import { delay, http, HttpResponse } from 'msw'
 import { App } from './App.tsx'
 import { renderWithClient } from './test/render.tsx'
-import { API, server } from './test/server.ts'
+import { API, server, solRing } from './test/server.ts'
 
 async function searchSolRing() {
   renderWithClient(<App />)
@@ -84,8 +84,33 @@ describe('App', () => {
       window.dispatchEvent(new PopStateEvent('popstate'))
     })
 
-    expect(await screen.findByRole('heading', { name: 'Compare Magic card prices' })).toBeInTheDocument()
+    expect(await screen.findByText(/Live CardTrader offers next to/)).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Sol Ring' })).not.toBeInTheDocument()
     expect(screen.getByRole('combobox')).toHaveValue('')
+  })
+
+  it('goes back to the home page from the logo', async () => {
+    await searchSolRing()
+    await screen.findByRole('heading', { name: 'Sol Ring' })
+
+    await userEvent.click(screen.getByRole('link', { name: 'CardFinder' }))
+
+    expect(window.location.search).toBe('')
+    expect(screen.getByText(/Live CardTrader offers next to/)).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Sol Ring' })).not.toBeInTheDocument()
+  })
+
+  it('shows a loading skeleton until the card data arrives', async () => {
+    server.use(
+      http.get(`${API}/cards`, async () => {
+        await delay(150)
+        return HttpResponse.json({ data: solRing })
+      }),
+    )
+    await searchSolRing()
+
+    expect(screen.getByRole('status')).toHaveTextContent('Loading card…')
+    expect(await screen.findByRole('heading', { name: 'Sol Ring' })).toBeInTheDocument()
   })
 
   it('tells the user when a card does not exist', async () => {

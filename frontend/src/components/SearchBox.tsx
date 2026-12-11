@@ -1,4 +1,4 @@
-import { useEffect, useId, useState, type FormEvent, type KeyboardEvent } from 'react'
+import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { fetchAutocomplete } from '../api.ts'
 import { useDebouncedValue } from '../useDebouncedValue.ts'
@@ -10,10 +10,28 @@ interface SearchBoxProps {
   /** Card currently shown (from the URL): the input follows it on back/forward. */
   value: string
   onSelect: (cardName: string) => void
+  /** 'hero': large field centred on the home page; 'bar': compact field in the header. */
+  variant?: 'hero' | 'bar'
 }
 
+// Right padding leaves room for the clear and search buttons inside the field.
+const INPUT_SIZE = {
+  hero: 'h-14 rounded-2xl pl-5 pr-28 text-lg shadow-[0_20px_50px_rgb(30_0_60_/_0.35)]',
+  bar: 'h-11 rounded-xl pl-4 pr-20 text-base',
+} as const
+
+const BUTTON_SIZE = {
+  hero: 'right-2 size-10 rounded-xl',
+  bar: 'right-1.5 size-8 rounded-lg',
+} as const
+
+const CLEAR_BUTTON_SIZE = {
+  hero: 'right-13 size-10 rounded-xl',
+  bar: 'right-10 size-8 rounded-lg',
+} as const
+
 // Accessible combobox (WAI-ARIA 1.2 pattern) backed by Scryfall autocomplete.
-export function SearchBox({ value, onSelect }: SearchBoxProps) {
+export function SearchBox({ value, onSelect, variant = 'bar' }: SearchBoxProps) {
   const [input, setInput] = useState(value)
   // Adjust state while rendering when the prop changes (no effect needed).
   const [syncedValue, setSyncedValue] = useState(value)
@@ -25,6 +43,7 @@ export function SearchBox({ value, onSelect }: SearchBoxProps) {
   const [activeIndex, setActiveIndex] = useState(-1)
   const query = useDebouncedValue(input.trim(), DEBOUNCE_MS)
   const listId = useId()
+  const inputRef = useRef<HTMLInputElement>(null)
 
   const { data: suggestions = [] } = useQuery({
     queryKey: ['autocomplete', query.toLowerCase()],
@@ -46,6 +65,12 @@ export function SearchBox({ value, onSelect }: SearchBoxProps) {
     setIsOpen(false)
     setActiveIndex(-1)
     onSelect(name)
+  }
+
+  function clear() {
+    setInput('')
+    setActiveIndex(-1)
+    inputRef.current?.focus()
   }
 
   function handleKeyDown(event: KeyboardEvent<HTMLInputElement>) {
@@ -76,6 +101,7 @@ export function SearchBox({ value, onSelect }: SearchBoxProps) {
       </label>
       <input
         id={`${listId}-input`}
+        ref={inputRef}
         type="search"
         role="combobox"
         autoComplete="off"
@@ -93,8 +119,30 @@ export function SearchBox({ value, onSelect }: SearchBoxProps) {
         onFocus={() => setIsOpen(true)}
         onBlur={() => setIsOpen(false)}
         onKeyDown={handleKeyDown}
-        className="w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-base shadow-sm outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200"
+        className={`w-full bg-white text-slate-900 placeholder:text-slate-500 outline-none focus:ring-4 focus:ring-white/40 ${INPUT_SIZE[variant]}`}
       />
+      {input && (
+        <button
+          type="button"
+          aria-label="Clear search"
+          onClick={clear}
+          className={`absolute top-1/2 grid -translate-y-1/2 place-items-center text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 focus-visible:ring-4 focus-visible:ring-violet-300 focus-visible:outline-none ${CLEAR_BUTTON_SIZE[variant]}`}
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true" className="size-1/2" fill="none" stroke="currentColor" strokeWidth={2.5} strokeLinecap="round">
+            <path d="M6 6l12 12M18 6 6 18" />
+          </svg>
+        </button>
+      )}
+      <button
+        type="submit"
+        aria-label="Search"
+        className={`absolute top-1/2 grid -translate-y-1/2 place-items-center bg-gradient-to-br from-violet-600 to-fuchsia-600 text-white transition hover:brightness-110 focus-visible:ring-4 focus-visible:ring-violet-300 focus-visible:outline-none ${BUTTON_SIZE[variant]}`}
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true" className="size-1/2" fill="none" stroke="currentColor" strokeWidth={2.5} strokeLinecap="round">
+          <circle cx="11" cy="11" r="7" />
+          <path d="m20 20-4-4" />
+        </svg>
+      </button>
       {showList && (
         <ul
           id={listId}
@@ -102,7 +150,7 @@ export function SearchBox({ value, onSelect }: SearchBoxProps) {
           aria-label="Card suggestions"
           // Keep focus on the input so clicks (options, scrollbar) are not lost to onBlur.
           onMouseDown={(event) => event.preventDefault()}
-          className="absolute z-10 mt-1 max-h-80 w-full overflow-auto rounded-xl border border-slate-200 bg-white py-1 shadow-lg"
+          className="absolute z-10 mt-2 max-h-80 w-full overflow-auto rounded-xl border border-slate-200 bg-white py-1 text-left text-slate-800 shadow-xl"
         >
           {suggestions.map((name, index) => (
             <li

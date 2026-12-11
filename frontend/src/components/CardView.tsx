@@ -15,7 +15,7 @@ export function CardView({ cardName }: CardViewProps) {
   })
   const [selectedId, setSelectedId] = useState<string | null>(null)
 
-  if (isPending) return <p className="text-slate-500" role="status">Loading card…</p>
+  if (isPending) return <CardSkeleton />
   if (error) {
     const message = error instanceof ApiError && error.status === 404 ? `No card found for “${cardName}”.` : error.message
     return <p role="alert" className="rounded-lg bg-red-50 p-4 text-red-800">{message}</p>
@@ -103,5 +103,31 @@ function PrintList({ prints, selectedId, onSelect }: PrintListProps) {
         </table>
       </div>
     </section>
+  )
+}
+
+// Placeholder with the same shape as the card page, so the real content
+// replaces it without the layout jumping.
+function CardSkeleton() {
+  return (
+    <div role="status" className="grid gap-8 motion-safe:animate-pulse md:grid-cols-[280px_1fr]">
+      <span className="sr-only">Loading card…</span>
+      <div className="aspect-[63/88] rounded-[4.75%/3.5%] bg-slate-200" />
+      <div className="space-y-6">
+        <div className="space-y-2">
+          <div className="h-9 w-64 rounded-lg bg-slate-200" />
+          <div className="h-5 w-32 rounded bg-slate-200" />
+        </div>
+        <div className="grid gap-4 lg:grid-cols-2">
+          <div className="h-56 rounded-xl bg-slate-200" />
+          <div className="h-56 rounded-xl bg-slate-200" />
+        </div>
+        <div className="space-y-2">
+          {Array.from({ length: 6 }, (_, index) => (
+            <div key={index} className="h-9 rounded bg-slate-200" />
+          ))}
+        </div>
+      </div>
+    </div>
   )
 }

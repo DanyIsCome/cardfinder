@@ -1,6 +1,8 @@
 import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
+import { Search, X } from 'lucide-react'
 import { fetchAutocomplete } from '../api.ts'
+import { Button } from '@/components/ui/button.tsx'
 import { useDebouncedValue } from '../useDebouncedValue.ts'
 
 const MIN_QUERY_LENGTH = 2
@@ -20,15 +22,10 @@ const INPUT_SIZE = {
   bar: 'h-11 rounded-xl pl-4 pr-20 text-base',
 } as const
 
-const BUTTON_SIZE = {
-  hero: 'right-2 size-10 rounded-xl',
-  bar: 'right-1.5 size-8 rounded-lg',
-} as const
-
-const CLEAR_BUTTON_SIZE = {
-  hero: 'right-13 size-10 rounded-xl',
-  bar: 'right-10 size-8 rounded-lg',
-} as const
+// Buttons sit inside the field, vertically centred, sized to the input.
+const BUTTON_POSITION = 'absolute top-1/2 -translate-y-1/2 active:not-aria-[haspopup]:-translate-y-1/2'
+const SEARCH_BUTTON = { hero: 'right-2 size-10 rounded-xl', bar: 'right-1.5 size-8 rounded-lg' } as const
+const CLEAR_BUTTON = { hero: 'right-13 size-10 rounded-xl', bar: 'right-10 size-8 rounded-lg' } as const
 
 // Accessible combobox (WAI-ARIA 1.2 pattern) backed by Scryfall autocomplete.
 export function SearchBox({ value, onSelect, variant = 'bar' }: SearchBoxProps) {
@@ -122,27 +119,25 @@ export function SearchBox({ value, onSelect, variant = 'bar' }: SearchBoxProps) 
         className={`w-full bg-white text-slate-900 placeholder:text-slate-500 outline-none focus:ring-4 focus:ring-white/40 ${INPUT_SIZE[variant]}`}
       />
       {input && (
-        <button
+        <Button
           type="button"
+          variant="ghost"
+          size="icon"
           aria-label="Clear search"
           onClick={clear}
-          className={`absolute top-1/2 grid -translate-y-1/2 place-items-center text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 focus-visible:ring-4 focus-visible:ring-violet-300 focus-visible:outline-none ${CLEAR_BUTTON_SIZE[variant]}`}
+          className={`${BUTTON_POSITION} text-muted-foreground ${CLEAR_BUTTON[variant]}`}
         >
-          <svg viewBox="0 0 24 24" aria-hidden="true" className="size-1/2" fill="none" stroke="currentColor" strokeWidth={2.5} strokeLinecap="round">
-            <path d="M6 6l12 12M18 6 6 18" />
-          </svg>
-        </button>
+          <X aria-hidden="true" className="size-1/2" />
+        </Button>
       )}
-      <button
+      <Button
         type="submit"
+        size="icon"
         aria-label="Search"
-        className={`absolute top-1/2 grid -translate-y-1/2 place-items-center bg-gradient-to-br from-violet-600 to-fuchsia-600 text-white transition hover:brightness-110 focus-visible:ring-4 focus-visible:ring-violet-300 focus-visible:outline-none ${BUTTON_SIZE[variant]}`}
+        className={`${BUTTON_POSITION} bg-gradient-to-br from-violet-600 to-fuchsia-600 hover:brightness-110 ${SEARCH_BUTTON[variant]}`}
       >
-        <svg viewBox="0 0 24 24" aria-hidden="true" className="size-1/2" fill="none" stroke="currentColor" strokeWidth={2.5} strokeLinecap="round">
-          <circle cx="11" cy="11" r="7" />
-          <path d="m20 20-4-4" />
-        </svg>
-      </button>
+        <Search aria-hidden="true" className="size-1/2" strokeWidth={2.5} />
+      </Button>
       {showList && (
         <ul
           id={listId}
@@ -150,7 +145,7 @@ export function SearchBox({ value, onSelect, variant = 'bar' }: SearchBoxProps) 
           aria-label="Card suggestions"
           // Keep focus on the input so clicks (options, scrollbar) are not lost to onBlur.
           onMouseDown={(event) => event.preventDefault()}
-          className="absolute z-10 mt-2 max-h-80 w-full overflow-auto rounded-xl border border-slate-200 bg-white py-1 text-left text-slate-800 shadow-xl"
+          className="absolute z-10 mt-2 max-h-80 w-full overflow-auto rounded-xl bg-popover py-1 text-left text-popover-foreground shadow-xl ring-1 ring-foreground/10"
         >
           {suggestions.map((name, index) => (
             <li
@@ -159,7 +154,7 @@ export function SearchBox({ value, onSelect, variant = 'bar' }: SearchBoxProps) 
               role="option"
               aria-selected={index === activeOption}
               onClick={() => choose(name)}
-              className={`cursor-pointer px-4 py-2 ${index === activeOption ? 'bg-indigo-50 text-indigo-900' : 'hover:bg-slate-50'}`}
+              className={`cursor-pointer px-4 py-2 ${index === activeOption ? 'bg-accent text-accent-foreground' : 'hover:bg-muted'}`}
             >
               {name}
             </li>

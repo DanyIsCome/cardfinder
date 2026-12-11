@@ -3,6 +3,9 @@ import { useQuery } from '@tanstack/react-query'
 import { ApiError, fetchCard, type Print } from '../api.ts'
 import { formatEuroString } from '../format.ts'
 import { PrintPrices } from './PrintPrices.tsx'
+import { Alert, AlertDescription } from '@/components/ui/alert.tsx'
+import { Skeleton } from '@/components/ui/skeleton.tsx'
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table.tsx'
 
 interface CardViewProps {
   cardName: string
@@ -18,7 +21,11 @@ export function CardView({ cardName }: CardViewProps) {
   if (isPending) return <CardSkeleton />
   if (error) {
     const message = error instanceof ApiError && error.status === 404 ? `No card found for “${cardName}”.` : error.message
-    return <p role="alert" className="rounded-lg bg-red-50 p-4 text-red-800">{message}</p>
+    return (
+      <Alert variant="destructive">
+        <AlertDescription>{message}</AlertDescription>
+      </Alert>
+    )
   }
 
   // Default: newest printing that has a price (brand-new promos often have none yet).
@@ -41,8 +48,8 @@ export function CardView({ cardName }: CardViewProps) {
 
       <div className="min-w-0 space-y-6">
         <header>
-          <h2 className="text-3xl font-bold text-slate-900">{card.name}</h2>
-          <p className="text-slate-600">{card.type_line}</p>
+          <h2 className="text-3xl font-bold">{card.name}</h2>
+          <p className="text-muted-foreground">{card.type_line}</p>
         </header>
 
         {selected ? <PrintPrices print={selected} /> : <p>No paper printings found.</p>}
@@ -62,45 +69,49 @@ interface PrintListProps {
 function PrintList({ prints, selectedId, onSelect }: PrintListProps) {
   return (
     <section aria-labelledby="prints-heading">
-      <h3 id="prints-heading" className="mb-2 text-lg font-semibold text-slate-900">
-        Printings <span className="font-normal text-slate-500">({prints.length})</span>
+      <h3 id="prints-heading" className="mb-2 text-lg font-semibold">
+        Printings <span className="font-normal text-muted-foreground">({prints.length})</span>
       </h3>
-      <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
-        <table className="w-full text-left text-sm">
-          <thead className="bg-slate-50 text-slate-600">
-            <tr>
-              <th scope="col" className="px-3 py-2 font-medium">Set</th>
-              <th scope="col" className="px-3 py-2 font-medium">#</th>
-              <th scope="col" className="px-3 py-2 font-medium">Released</th>
-              <th scope="col" className="px-3 py-2 text-right font-medium">Cardmarket ref.</th>
-              <th scope="col" className="px-3 py-2 text-right font-medium">Foil ref.</th>
-            </tr>
-          </thead>
-          <tbody>
+      <div className="rounded-xl bg-card ring-1 ring-foreground/10">
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead className="px-3">Set</TableHead>
+              <TableHead className="px-3">#</TableHead>
+              <TableHead className="px-3">Released</TableHead>
+              <TableHead className="px-3 text-right">Cardmarket ref.</TableHead>
+              <TableHead className="px-3 text-right">Foil ref.</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
             {prints.map((print) => {
               const isSelected = print.id === selectedId
               return (
-                <tr key={print.id} className={isSelected ? 'bg-indigo-50' : 'hover:bg-slate-50'}>
-                  <td className="px-3 py-2">
+                <TableRow
+                  key={print.id}
+                  data-state={isSelected ? 'selected' : undefined}
+                  className="data-[state=selected]:bg-secondary"
+                >
+                  <TableCell className="px-3">
                     <button
                       type="button"
                       onClick={() => onSelect(print.id)}
                       aria-pressed={isSelected}
-                      className="text-left font-medium text-indigo-700 hover:underline"
+                      className="text-left font-medium text-primary hover:underline focus-visible:rounded-sm focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
                     >
                       {print.set_name}
                     </button>
-                    <span className="ml-2 text-xs uppercase text-slate-400">{print.set_code}</span>
-                  </td>
-                  <td className="px-3 py-2 text-slate-600">{print.collector_number}</td>
-                  <td className="px-3 py-2 text-slate-600">{print.released_at}</td>
-                  <td className="px-3 py-2 text-right tabular-nums">{formatEuroString(print.cardmarket.eur) ?? '—'}</td>
-                  <td className="px-3 py-2 text-right tabular-nums">{formatEuroString(print.cardmarket.eur_foil) ?? '—'}</td>
-                </tr>
+                    <span className="ml-2 text-xs text-muted-foreground uppercase">{print.set_code}</span>
+                  </TableCell>
+                  <TableCell className="px-3 text-muted-foreground">{print.collector_number}</TableCell>
+                  <TableCell className="px-3 text-muted-foreground">{print.released_at}</TableCell>
+                  <TableCell className="px-3 text-right tabular-nums">{formatEuroString(print.cardmarket.eur) ?? '—'}</TableCell>
+                  <TableCell className="px-3 text-right tabular-nums">{formatEuroString(print.cardmarket.eur_foil) ?? '—'}</TableCell>
+                </TableRow>
               )
             })}
-          </tbody>
-        </table>
+          </TableBody>
+        </Table>
       </div>
     </section>
   )
@@ -110,21 +121,21 @@ function PrintList({ prints, selectedId, onSelect }: PrintListProps) {
 // replaces it without the layout jumping.
 function CardSkeleton() {
   return (
-    <div role="status" className="grid gap-8 motion-safe:animate-pulse md:grid-cols-[280px_1fr]">
+    <div role="status" className="grid gap-8 md:grid-cols-[280px_1fr]">
       <span className="sr-only">Loading card…</span>
-      <div className="aspect-[63/88] rounded-[4.75%/3.5%] bg-slate-200" />
+      <Skeleton className="aspect-[63/88] rounded-[4.75%/3.5%]" />
       <div className="space-y-6">
         <div className="space-y-2">
-          <div className="h-9 w-64 rounded-lg bg-slate-200" />
-          <div className="h-5 w-32 rounded bg-slate-200" />
+          <Skeleton className="h-9 w-64" />
+          <Skeleton className="h-5 w-32" />
         </div>
         <div className="grid gap-4 lg:grid-cols-2">
-          <div className="h-56 rounded-xl bg-slate-200" />
-          <div className="h-56 rounded-xl bg-slate-200" />
+          <Skeleton className="h-56 rounded-xl" />
+          <Skeleton className="h-56 rounded-xl" />
         </div>
         <div className="space-y-2">
           {Array.from({ length: 6 }, (_, index) => (
-            <div key={index} className="h-9 rounded bg-slate-200" />
+            <Skeleton key={index} className="h-9" />
           ))}
         </div>
       </div>

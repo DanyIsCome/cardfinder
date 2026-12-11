@@ -30,11 +30,12 @@ interface PanelProps {
   badge: string
   children: ReactNode
   footer?: ReactNode
+  className?: string
 }
 
-function Panel({ title, badge, children, footer }: PanelProps) {
+function Panel({ title, badge, children, footer, className }: PanelProps) {
   return (
-    <Card>
+    <Card className={className}>
       <CardHeader>
         <CardTitle>
           <h3 className="text-lg font-semibold">{title}</h3>
@@ -43,7 +44,8 @@ function Panel({ title, badge, children, footer }: PanelProps) {
           <Badge variant="secondary">{badge}</Badge>
         </CardAction>
       </CardHeader>
-      <CardContent className="flex-1 space-y-3">{children}</CardContent>
+      {/* min-h-0 lets the content scroll inside a fixed-height card instead of stretching it. */}
+      <CardContent className="min-h-0 flex-1 space-y-3 overflow-y-auto">{children}</CardContent>
       {footer && <CardFooter>{footer}</CardFooter>}
     </Card>
   )
@@ -99,6 +101,9 @@ function CardtraderPanel({ printId }: { printId: string }) {
     <Panel
       title="CardTrader"
       badge="Live offers"
+      // Fixed height: loading, errors and offer lists of any length take the same space,
+      // so switching printing never moves the rest of the page. Long lists scroll inside.
+      className="h-[38rem]"
       footer={data && <BuyLink href={data.url} label={data.cheapest ? 'Buy on CardTrader' : 'Open on CardTrader'} />}
     >
       {isPending && <OffersSkeleton />}

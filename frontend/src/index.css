@@ -6,6 +6,13 @@
   --font-sans: "Outfit Variable", ui-sans-serif, system-ui, sans-serif;
 }
 
+/* Tailwind v4 resets buttons to the default cursor: restore the pointer on clickable ones. */
+@layer base {
+  button:not(:disabled, [aria-disabled="true"]) {
+    cursor: pointer;
+  }
+}
+
 /* Masthead: full-screen hero on the home page, compact bar on card pages. */
 .masthead {
   view-transition-name: masthead;

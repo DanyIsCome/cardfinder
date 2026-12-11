@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { withViewTransition } from './viewTransition.ts'
 
 const PARAM = 'card'
 
@@ -8,22 +9,24 @@ function readParam() {
 
 // Keeps the selected card in the URL (?card=Sol+Ring): shareable links and
 // working back/forward buttons without a router dependency.
+// An empty name means the home page.
 export function useCardParam() {
   const [cardName, setCardName] = useState(readParam)
 
   useEffect(() => {
-    const onPopState = () => setCardName(readParam())
+    const onPopState = () => withViewTransition(() => setCardName(readParam()))
     window.addEventListener('popstate', onPopState)
     return () => window.removeEventListener('popstate', onPopState)
   }, [])
 
-  function selectCard(name: string) {
+  function navigate(name: string) {
     if (name === readParam()) return // no duplicate history entries
     const url = new URL(window.location.href)
-    url.searchParams.set(PARAM, name)
+    if (name) url.searchParams.set(PARAM, name)
+    else url.searchParams.delete(PARAM)
     window.history.pushState(null, '', url)
-    setCardName(name)
+    withViewTransition(() => setCardName(name))
   }
 
-  return [cardName, selectCard] as const
+  return [cardName, navigate] as const
 }

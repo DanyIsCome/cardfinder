@@ -10,10 +10,17 @@ interface SearchBoxProps {
   /** Card currently shown (from the URL): the input follows it on back/forward. */
   value: string
   onSelect: (cardName: string) => void
+  /** 'hero': large field centred on the home page; 'bar': compact field in the header. */
+  variant?: 'hero' | 'bar'
 }
 
+const INPUT_SIZE = {
+  hero: 'h-14 rounded-2xl px-5 text-lg shadow-[0_20px_50px_rgb(30_0_60_/_0.35)]',
+  bar: 'h-11 rounded-xl px-4 text-base',
+} as const
+
 // Accessible combobox (WAI-ARIA 1.2 pattern) backed by Scryfall autocomplete.
-export function SearchBox({ value, onSelect }: SearchBoxProps) {
+export function SearchBox({ value, onSelect, variant = 'bar' }: SearchBoxProps) {
   const [input, setInput] = useState(value)
   // Adjust state while rendering when the prop changes (no effect needed).
   const [syncedValue, setSyncedValue] = useState(value)
@@ -93,7 +100,7 @@ export function SearchBox({ value, onSelect }: SearchBoxProps) {
         onFocus={() => setIsOpen(true)}
         onBlur={() => setIsOpen(false)}
         onKeyDown={handleKeyDown}
-        className="w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-base shadow-sm outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200"
+        className={`w-full bg-white text-slate-900 placeholder:text-slate-500 outline-none focus:ring-4 focus:ring-white/40 ${INPUT_SIZE[variant]}`}
       />
       {showList && (
         <ul
@@ -102,7 +109,7 @@ export function SearchBox({ value, onSelect }: SearchBoxProps) {
           aria-label="Card suggestions"
           // Keep focus on the input so clicks (options, scrollbar) are not lost to onBlur.
           onMouseDown={(event) => event.preventDefault()}
-          className="absolute z-10 mt-1 max-h-80 w-full overflow-auto rounded-xl border border-slate-200 bg-white py-1 shadow-lg"
+          className="absolute z-10 mt-2 max-h-80 w-full overflow-auto rounded-xl border border-slate-200 bg-white py-1 text-left text-slate-800 shadow-xl"
         >
           {suggestions.map((name, index) => (
             <li

@@ -106,7 +106,10 @@ retries), so no Redux or other global store is needed. Retries are selective: ne
 are retried, while a 404 or a missing token is not. The selected card lives in the URL
 (`?card=Sol+Ring`), so links can be shared and back/forward work, without adding a router for a single
 page. The search box follows the WAI-ARIA combobox pattern (keyboard navigation, `aria-activedescendant`).
-Styling is Tailwind CSS v4.
+Styling is Tailwind CSS v4, with the Outfit font bundled through Fontsource (no request to Google
+Fonts). The home page is a full-screen hero that shrinks into the header when a card is opened. The
+animation uses the browser's View Transitions API, so there is no animation library and no layout
+measuring in JavaScript; browsers without it switch instantly, and `prefers-reduced-motion` disables it.
 
 **Docker.** `docker compose up` builds both images and starts the frontend once the backend
 healthcheck passes. Ports are published on `127.0.0.1` only, so nobody else on the network can spend

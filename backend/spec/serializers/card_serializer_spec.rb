@@ -15,6 +15,17 @@ RSpec.describe CardSerializer do
     expect(described_class.print(print)[:cardmarket][:url]).to be_nil
   end
 
+  it "exposes a small thumbnail next to the normal image" do
+    print = { "image_uris" => { "normal" => "https://img/normal.jpg", "small" => "https://img/small.jpg" } }
+    expect(described_class.print(print)).to include(image_url: "https://img/normal.jpg",
+                                                    thumbnail_url: "https://img/small.jpg")
+  end
+
+  it "takes the thumbnail of the first face for double-faced cards" do
+    print = { "card_faces" => [ { "image_uris" => { "small" => "https://img/front-small.jpg" } } ] }
+    expect(described_class.print(print)[:thumbnail_url]).to eq("https://img/front-small.jpg")
+  end
+
   it "takes the image of the first face for double-faced cards" do
     card = { "card_faces" => [ { "image_uris" => { "normal" => "https://img/front.jpg" } } ] }
     expect(described_class.image_url(card)).to eq("https://img/front.jpg")

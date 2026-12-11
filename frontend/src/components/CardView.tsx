@@ -1,11 +1,10 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { ApiError, fetchCard, type Print } from '../api.ts'
-import { formatEuroString } from '../format.ts'
+import { ApiError, fetchCard } from '../api.ts'
+import { PrintList } from './PrintList.tsx'
 import { PrintPrices } from './PrintPrices.tsx'
 import { Alert, AlertDescription } from '@/components/ui/alert.tsx'
 import { Skeleton } from '@/components/ui/skeleton.tsx'
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table.tsx'
 
 interface CardViewProps {
   cardName: string
@@ -17,6 +16,14 @@ export function CardView({ cardName }: CardViewProps) {
     queryFn: ({ signal }) => fetchCard(cardName, signal),
   })
   const [selectedId, setSelectedId] = useState<string | null>(null)
+  const pricesRef = useRef<HTMLDivElement>(null)
+
+  // Picking a printing far down the list brings its prices back into view.
+  function selectPrint(printId: string) {
+    setSelectedId(printId)
+    const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    pricesRef.current?.scrollIntoView?.({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'nearest' })
+  }
 
   if (isPending) return <CardSkeleton />
   if (error) {
@@ -52,68 +59,13 @@ export function CardView({ cardName }: CardViewProps) {
           <p className="text-muted-foreground">{card.type_line}</p>
         </header>
 
-        {selected ? <PrintPrices print={selected} /> : <p>No paper printings found.</p>}
+        <div ref={pricesRef} className="scroll-mt-6">
+          {selected ? <PrintPrices print={selected} /> : <p>No paper printings found.</p>}
+        </div>
 
-        <PrintList prints={card.prints} selectedId={selected?.id} onSelect={setSelectedId} />
+        <PrintList prints={card.prints} selectedId={selected?.id} onSelect={selectPrint} />
       </div>
     </article>
-  )
-}
-
-interface PrintListProps {
-  prints: Print[]
-  selectedId: string | undefined
-  onSelect: (printId: string) => void
-}
-
-function PrintList({ prints, selectedId, onSelect }: PrintListProps) {
-  return (
-    <section aria-labelledby="prints-heading">
-      <h3 id="prints-heading" className="mb-2 text-lg font-semibold">
-        Printings <span className="font-normal text-muted-foreground">({prints.length})</span>
-      </h3>
-      <div className="rounded-xl bg-card ring-1 ring-foreground/10">
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead className="px-3">Set</TableHead>
-              <TableHead className="px-3">#</TableHead>
-              <TableHead className="px-3">Released</TableHead>
-              <TableHead className="px-3 text-right">Cardmarket ref.</TableHead>
-              <TableHead className="px-3 text-right">Foil ref.</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {prints.map((print) => {
-              const isSelected = print.id === selectedId
-              return (
-                <TableRow
-                  key={print.id}
-                  data-state={isSelected ? 'selected' : undefined}
-                  className="data-[state=selected]:bg-secondary"
-                >
-                  <TableCell className="px-3">
-                    <button
-                      type="button"
-                      onClick={() => onSelect(print.id)}
-                      aria-pressed={isSelected}
-                      className="text-left font-medium text-primary hover:underline focus-visible:rounded-sm focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
-                    >
-                      {print.set_name}
-                    </button>
-                    <span className="ml-2 text-xs text-muted-foreground uppercase">{print.set_code}</span>
-                  </TableCell>
-                  <TableCell className="px-3 text-muted-foreground">{print.collector_number}</TableCell>
-                  <TableCell className="px-3 text-muted-foreground">{print.released_at}</TableCell>
-                  <TableCell className="px-3 text-right tabular-nums">{formatEuroString(print.cardmarket.eur) ?? '—'}</TableCell>
-                  <TableCell className="px-3 text-right tabular-nums">{formatEuroString(print.cardmarket.eur_foil) ?? '—'}</TableCell>
-                </TableRow>
-              )
-            })}
-          </TableBody>
-        </Table>
-      </div>
-    </section>
   )
 }
 

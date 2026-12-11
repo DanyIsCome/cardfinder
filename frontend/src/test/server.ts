@@ -18,6 +18,7 @@ export const solRing: Card = {
       rarity: 'uncommon',
       finishes: ['nonfoil', 'foil'],
       image_url: 'https://cards.scryfall.io/normal/sol-ring-cmr.jpg',
+      thumbnail_url: 'https://cards.scryfall.io/small/sol-ring-cmr.jpg',
       cardmarket: { eur: '1.20', eur_foil: '4.50', url: 'https://www.cardmarket.com/en/Magic/Products/Search?searchString=Sol+Ring' },
     },
     {
@@ -29,6 +30,7 @@ export const solRing: Card = {
       rarity: 'uncommon',
       finishes: ['nonfoil'],
       image_url: null,
+      thumbnail_url: null,
       cardmarket: { eur: '1500.00', eur_foil: null, url: null },
     },
   ],

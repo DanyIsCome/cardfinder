@@ -63,6 +63,16 @@ describe('SearchBox', () => {
     expect(onSelect).toHaveBeenCalledWith('sol rin')
   })
 
+  it('searches the typed text with the search button', async () => {
+    const onSelect = vi.fn()
+    renderWithClient(<SearchBox value="" onSelect={onSelect} />)
+
+    await userEvent.type(screen.getByRole('combobox'), 'lightning bolt')
+    await userEvent.click(screen.getByRole('button', { name: 'Search' }))
+
+    expect(onSelect).toHaveBeenCalledWith('lightning bolt')
+  })
+
   it('does not query for a single character', async () => {
     renderWithClient(<SearchBox value="" onSelect={vi.fn()} />)
 

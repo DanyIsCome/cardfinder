@@ -14,9 +14,15 @@ interface SearchBoxProps {
   variant?: 'hero' | 'bar'
 }
 
+// Right padding leaves room for the search button inside the field.
 const INPUT_SIZE = {
-  hero: 'h-14 rounded-2xl px-5 text-lg shadow-[0_20px_50px_rgb(30_0_60_/_0.35)]',
-  bar: 'h-11 rounded-xl px-4 text-base',
+  hero: 'h-14 rounded-2xl pl-5 pr-16 text-lg shadow-[0_20px_50px_rgb(30_0_60_/_0.35)]',
+  bar: 'h-11 rounded-xl pl-4 pr-12 text-base',
+} as const
+
+const BUTTON_SIZE = {
+  hero: 'right-2 size-10 rounded-xl',
+  bar: 'right-1.5 size-8 rounded-lg',
 } as const
 
 // Accessible combobox (WAI-ARIA 1.2 pattern) backed by Scryfall autocomplete.
@@ -102,6 +108,16 @@ export function SearchBox({ value, onSelect, variant = 'bar' }: SearchBoxProps) 
         onKeyDown={handleKeyDown}
         className={`w-full bg-white text-slate-900 placeholder:text-slate-500 outline-none focus:ring-4 focus:ring-white/40 ${INPUT_SIZE[variant]}`}
       />
+      <button
+        type="submit"
+        aria-label="Search"
+        className={`absolute top-1/2 grid -translate-y-1/2 place-items-center bg-gradient-to-br from-violet-600 to-fuchsia-600 text-white transition hover:brightness-110 focus-visible:ring-4 focus-visible:ring-violet-300 focus-visible:outline-none ${BUTTON_SIZE[variant]}`}
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true" className="size-1/2" fill="none" stroke="currentColor" strokeWidth={2.5} strokeLinecap="round">
+          <circle cx="11" cy="11" r="7" />
+          <path d="m20 20-4-4" />
+        </svg>
+      </button>
       {showList && (
         <ul
           id={listId}

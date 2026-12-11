@@ -6,6 +6,8 @@ RUN apt-get update -qq \
   && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY Gemfile Gemfile.lock .ruby-version ./
+# Frozen, like CI: fail if Gemfile.lock is out of date instead of rewriting it.
+ENV BUNDLE_FROZEN=true
 RUN bundle install
 COPY . .
 EXPOSE 3000

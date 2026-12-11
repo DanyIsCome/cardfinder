@@ -11,6 +11,8 @@ export default defineConfig({
     babel({ presets: [reactCompilerPreset()] }),
     tailwindcss(),
   ],
+  // '@/…' imports, as declared in tsconfig (used by shadcn/ui components).
+  resolve: { tsconfigPaths: true },
   server: { host: true, port: 5173 },
   test: {
     environment: 'jsdom',

@@ -23,7 +23,7 @@ module CardSerializer
       cardmarket: {
         eur: print.dig("prices", "eur"),
         eur_foil: print.dig("prices", "eur_foil"),
-        url: https_url(print.dig("purchase_uris", "cardmarket"))
+        url: cardmarket_url(print.dig("purchase_uris", "cardmarket"))
       }
     }
   end
@@ -31,6 +31,21 @@ module CardSerializer
   # Upstream URLs end up in an href: only plain https links get through.
   def self.https_url(url)
     url if url.is_a?(String) && url.start_with?("https://")
+  end
+
+  # Scryfall tags its Cardmarket links with referrer=scryfall and utm_* parameters.
+  # Cardmarket's Cloudflare blocks those links when the visit does not come from
+  # Scryfall, so they are removed; the product id and search string are kept.
+  def self.cardmarket_url(url)
+    url = https_url(url)
+    return unless url
+
+    uri = URI.parse(url)
+    params = URI.decode_www_form(uri.query.to_s).reject { |key, _| key == "referrer" || key.start_with?("utm_") }
+    uri.query = params.empty? ? nil : URI.encode_www_form(params)
+    uri.to_s
+  rescue URI::InvalidURIError
+    nil
   end
 
   # Double-faced cards keep their images on each face.

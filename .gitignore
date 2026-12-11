@@ -1,0 +1,23 @@
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Backend
+backend/log/*
+backend/tmp/*
+!backend/log/.keep
+!backend/tmp/.keep
+
+# Frontend
+frontend/node_modules
+frontend/dist
+
+.DS_Store
+
+# Rails keys (the app uses no encrypted credentials)
+backend/config/*.key
+backend/config/credentials/*.key
+
+# Local tool configuration
+.claude/

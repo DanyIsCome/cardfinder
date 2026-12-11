@@ -1,0 +1,36 @@
+{
+  "object": "list",
+  "has_more": false,
+  "data": [
+    {
+      "id": "11111111-2222-3333-4444-555555555555",
+      "set": "cmr",
+      "set_name": "Commander Legends",
+      "collector_number": "472",
+      "released_at": "2020-11-20",
+      "rarity": "uncommon",
+      "finishes": ["nonfoil", "foil"],
+      "digital": false,
+      "image_uris": { "normal": "https://cards.scryfall.io/normal/front/sol-ring.jpg" },
+      "prices": { "eur": "1.20", "eur_foil": "4.50" },
+      "purchase_uris": { "cardmarket": "https://www.cardmarket.com/en/Magic/Products/Search?searchString=Sol+Ring" }
+    },
+    {
+      "id": "99999999-2222-3333-4444-555555555555",
+      "set": "prm",
+      "set_name": "Magic Online Promos",
+      "collector_number": "1",
+      "digital": true,
+      "prices": { "eur": null, "eur_foil": null }
+    },
+    {
+      "id": "22222222-2222-3333-4444-555555555555",
+      "set": "dfc",
+      "set_name": "Double Faced Set",
+      "collector_number": "7",
+      "digital": false,
+      "card_faces": [{ "image_uris": { "normal": "https://cards.scryfall.io/normal/front/face.jpg" } }],
+      "prices": { "eur": null, "eur_foil": "9.99" }
+    }
+  ]
+}

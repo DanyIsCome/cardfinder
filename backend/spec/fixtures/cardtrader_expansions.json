@@ -1,0 +1,6 @@
+[
+  { "id": 1001, "game_id": 1, "code": "cmr", "name": "Commander Legends" },
+  { "id": 1002, "game_id": 1, "code": "ccmr", "name": "Commander Legends Collectors" },
+  { "id": 1003, "game_id": 1, "code": "khm", "name": "Unrelated set" },
+  { "id": 2001, "game_id": 5, "code": "cmr", "name": "Same code, another game" }
+]

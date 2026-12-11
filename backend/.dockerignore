@@ -1,0 +1,5 @@
+log/*
+tmp/*
+.env*
+config/*.key
+config/credentials/*.key

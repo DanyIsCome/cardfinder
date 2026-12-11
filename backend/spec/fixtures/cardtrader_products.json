@@ -1,0 +1,14 @@
+{
+  "55": [
+    { "id": 1, "blueprint_id": 55, "quantity": 2, "price": { "cents": 150, "currency": "EUR" },
+      "properties_hash": { "condition": "Near Mint", "mtg_language": "en", "mtg_foil": false } },
+    { "id": 2, "blueprint_id": 55, "quantity": 1, "price": { "cents": 120, "currency": "EUR" },
+      "properties_hash": { "condition": "Slightly Played", "mtg_language": "it", "mtg_foil": false } },
+    { "id": 3, "blueprint_id": 55, "quantity": 1, "price": { "cents": 480, "currency": "EUR" },
+      "properties_hash": { "condition": "Near Mint", "mtg_language": "en", "mtg_foil": true } },
+    { "id": 4, "blueprint_id": 55, "quantity": 1, "price": { "cents": 90, "currency": "EUR" }, "on_vacation": true,
+      "properties_hash": { "condition": "Near Mint", "mtg_language": "en", "mtg_foil": false } },
+    { "id": 5, "blueprint_id": 55, "quantity": 1, "price": { "cents": 100, "currency": "EUR" }, "graded": true,
+      "properties_hash": { "condition": "Near Mint", "mtg_language": "en", "mtg_foil": false } }
+  ]
+}

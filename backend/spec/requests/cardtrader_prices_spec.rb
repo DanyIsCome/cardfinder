@@ -1,0 +1,62 @@
+require "rails_helper"
+
+RSpec.describe "CardTrader prices API" do
+  let(:ct) { "https://api.cardtrader.com/api/v2" }
+  let(:path) { "/api/prints/#{FixtureHelpers::SCRYFALL_ID}/cardtrader" }
+
+  before do
+    stub_request(:get, "https://api.scryfall.com/cards/#{FixtureHelpers::SCRYFALL_ID}").to_return(json_response("scryfall_card"))
+    stub_request(:get, "#{ct}/expansions").to_return(json_response("cardtrader_expansions"))
+    stub_request(:get, "#{ct}/blueprints/export").with(query: { expansion_id: "1001" }).to_return(json_response("cardtrader_blueprints"))
+    stub_request(:get, "#{ct}/blueprints/export").with(query: { expansion_id: "1002" }).to_return(status: 200, body: "[]")
+    stub_request(:get, "#{ct}/marketplace/products").with(query: { blueprint_id: "55" }).to_return(json_response("cardtrader_products"))
+  end
+
+  context "with a token configured" do
+    before { with_cardtrader_token("server-secret") }
+
+    it "returns the offer summary and a link to the CardTrader page" do
+      get path
+
+      expect(response).to have_http_status(:ok)
+      expect(response.parsed_body["data"]).to include(
+        "blueprint_id" => 55,
+        "url" => "https://www.cardtrader.com/cards/55",
+        "currency" => "EUR",
+        "offers_count" => 3
+      )
+    end
+
+    it "never exposes the token" do
+      get path
+      expect(response.body).not_to include("server-secret")
+    end
+
+    it "returns 404 when the printing is not on CardTrader" do
+      stub_request(:get, "#{ct}/blueprints/export").with(query: { expansion_id: "1001" }).to_return(status: 200, body: "[]")
+      get path
+      expect(response).to have_http_status(:not_found)
+      expect(response.parsed_body.dig("error", "code")).to eq("not_on_cardtrader")
+    end
+
+    it "returns 503 with Retry-After when CardTrader rate limits us" do
+      stub_request(:get, "#{ct}/marketplace/products").with(query: { blueprint_id: "55" }).to_return(status: 429)
+      get path
+      expect(response).to have_http_status(:service_unavailable)
+      expect(response.headers["Retry-After"]).to eq("5")
+    end
+  end
+
+  it "explains that CardTrader is disabled when no token is configured" do
+    with_cardtrader_token(nil)
+    get path
+    expect(response).to have_http_status(:service_unavailable)
+    expect(response.parsed_body.dig("error", "code")).to eq("cardtrader_not_configured")
+  end
+
+  it "rejects ids that are not UUIDs" do
+    with_cardtrader_token
+    get "/api/prints/not-a-uuid/cardtrader"
+    expect(response).to have_http_status(:bad_request)
+  end
+end

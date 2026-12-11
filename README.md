@@ -1,0 +1,141 @@
+# CardFinder
+
+A small price comparison tool for Magic: The Gathering singles. Search a card, pick a printing, and see
+**live CardTrader offers** next to the **daily Cardmarket reference price**, with links to buy on both.
+
+Built with a Rails API backend and a React frontend.
+
+## Quick start
+
+Requirements: Docker with Compose v2.24 or later.
+
+```bash
+cp env.example .env               # optional: add your CardTrader token
+docker compose up --build
+```
+
+- App: http://localhost:5173
+- API: http://localhost:3000 (e.g. `/api/cards?name=Sol%20Ring`)
+
+The CardTrader token is **optional**. Without it, everything works except the CardTrader panel, which
+explains that the source is disabled. To enable it, get a personal token from your CardTrader account
+(Settings → API) and set `CARDTRADER_API_TOKEN` in `.env`. `env.example` lists every variable the app
+reads, with a description of each.
+
+### Running the tests
+
+```bash
+docker compose run --rm backend bin/ci    # RSpec, RuboCop, bundler-audit, Brakeman
+cd frontend && npm ci && npm test         # Vitest (Node 24); also npm run lint, npm run build
+```
+
+GitHub Actions (`.github/workflows/ci.yml`) runs the same checks on every push and pull request,
+plus a smoke test that starts the whole stack with `docker compose up` and no CardTrader token.
+
+No test talks to a real API: WebMock blocks outgoing HTTP in RSpec, and MSW fails any unhandled
+request in Vitest.
+
+## How it works
+
+```
+Browser (React) ──► Rails API ──► Scryfall   (cards, printings, Cardmarket reference prices)
+                         └──────► CardTrader (expansions, blueprints, marketplace offers)
+```
+
+| Endpoint | Purpose |
+| --- | --- |
+| `GET /api/cards/autocomplete?q=` | Card name suggestions (Scryfall autocomplete) |
+| `GET /api/cards?name=` | A card with all its paper printings and Cardmarket reference prices |
+| `GET /api/prints/:scryfall_id/cardtrader` | CardTrader offers for one printing, summarized |
+
+Errors share one shape, `{ "error": { "code": "...", "message": "..." } }`, so the UI can react to
+specific cases (`cardtrader_not_configured`, `not_on_cardtrader`, `rate_limited`, …).
+
+**Linking the two worlds.** Scryfall identifies a printing by `scryfall_id` and set code. CardTrader
+organizes its catalog in *expansions* and *blueprints*, and every blueprint carries the `scryfall_id`
+of the printing it represents. To find the offers for a printing, the backend:
+
+1. finds the Magic expansions (`game_id = 1`) whose code ends with the Scryfall set code: CardTrader
+   files commander decks, collector extras and promos under sibling codes (`dcmr`, `ccmr`, `pcmr`),
+2. downloads their blueprints, one expansion at a time, and builds a `scryfall_id → blueprint_id`
+   map, stopping at the first match,
+3. requests `/marketplace/products?blueprint_id=…` and condenses the listings into minimum prices per
+   condition/finish and per language (sellers on vacation and graded copies are excluded).
+
+## Architecture decisions
+
+**Two price sources, two different meanings.** CardTrader prices are real listings you can buy now.
+The Cardmarket figure is a reference price published once a day and redistributed by Scryfall:
+Cardmarket does not grant API access, and the project deliberately does not scrape it. The UI labels
+the two panels "Live offers" and "Daily reference price" and explains the difference in words, so
+users never compare them as if they were the same thing.
+
+**Backend as the only gateway.** The browser never calls CardTrader or Scryfall directly. This keeps
+the personal CardTrader token on the server (read from the environment, never logged or returned, never
+in the repository), and lets one place handle caching and rate limits for every user.
+
+**Caching by how fast data changes** (`Rails.cache`, memory store):
+
+| Data | TTL | Why |
+| --- | --- | --- |
+| Scryfall cards and prices | 6 h | Scryfall refreshes prices once a day |
+| CardTrader expansions and blueprints | 24 h | Catalog data, rarely changes |
+| CardTrader offers | 10 min | Real offers move, but `/marketplace/products` allows 1 request/second |
+
+Only the `scryfall_id → blueprint_id` map is cached for blueprints, not the full objects, to keep
+large expansions small in memory.
+
+**Rate limits.** A small `Throttle` spaces upstream calls: one every 1.1 s for CardTrader products
+(the limit is 1 per second, plus a margin for jitter) and 10 per second for Scryfall. Each request
+reserves the next free slot and sleeps outside the lock. A request that would wait more than 5 seconds
+is refused with a `503` instead of tying up a server thread, and so is an upstream `429`. The UI then
+offers a retry button.
+
+**Offers are loaded per printing, on demand.** A card such as Sol Ring has over 140 printings. Loading
+CardTrader offers for all of them would take minutes at 1 request/second. The printings table shows
+the free Scryfall data, and CardTrader offers are fetched only for the printing the user selects.
+
+**Plain Ruby services instead of gems.** HTTP goes through `Net::HTTP` (stdlib) in a 40-line
+`HttpJson` helper that maps failures to exceptions. `ScryfallClient`, `CardtraderClient` and
+`OfferSummary` are plain objects, easy to read and to test. No database: nothing is persisted, so
+Active Record is not loaded.
+
+**Frontend.** React 19 with TypeScript on Vite. The React Compiler is enabled, so components carry no
+manual `useMemo`/`useCallback`. TanStack Query handles server state (caching, request cancellation,
+retries), so no Redux or other global store is needed. Retries are selective: network and 5xx errors
+are retried, while a 404 or a missing token is not. The selected card lives in the URL
+(`?card=Sol+Ring`), so links can be shared and back/forward work, without adding a router for a single
+page. The search box follows the WAI-ARIA combobox pattern (keyboard navigation, `aria-activedescendant`).
+Styling is Tailwind CSS v4.
+
+**Docker.** `docker compose up` builds both images and starts the frontend once the backend
+healthcheck passes. Ports are published on `127.0.0.1` only, so nobody else on the network can spend
+the CardTrader rate limit tied to your token. The images copy the source instead of mounting it, so the setup works wherever the
+repository is cloned. Both services run in development mode: deployment is out of scope.
+
+## Known limitations
+
+- **Expansion matching relies on set codes.** CardTrader splits some Scryfall sets into several
+  expansions sharing the set code as a suffix (`cmr`, `dcmr` for commander decks, `ccmr` for
+  collectors, `pcmr` for promos). The backend checks all of them, exact match first. A printing filed
+  under an unrelated code shows "not listed on CardTrader" even if it is sold there.
+- **CardTrader currency** depends on the account that owns the token. It is shown as returned.
+- **Cache and throttle are per process.** Correct for this single-process setup. With several Puma
+  workers or hosts, both would need a shared store (Redis or Solid Cache).
+- **Printings are capped at the first Scryfall page** (175), which only affects basic lands.
+- The Cardmarket link goes to the product or search page provided by Scryfall, not to a specific
+  offer.
+
+## With more time
+
+- A shared cache (Redis or Solid Cache) and a distributed throttle, plus background jobs that
+  pre-warm the CardTrader catalog instead of loading it on first request.
+- A lookup table for CardTrader expansions whose codes differ from Scryfall's, built from
+  `card_market_ids` or from name matching.
+- Language, condition and foil filters in the UI, and sorting offers by seller country to account for
+  shipping costs.
+- Contract tests recorded with VCR against a sandbox token, to catch upstream schema changes that
+  hand-written fixtures cannot.
+- A Playwright end-to-end test of the main flow in CI, against the stubbed backend.
+- Per-key locking on cache fills, so concurrent requests for the same cold expansion download it once.
+- Per-printing CardTrader minimum prices in the table, loaded progressively within the rate limit.

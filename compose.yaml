@@ -1,0 +1,27 @@
+services:
+  backend:
+    build: ./backend
+    # Loopback only: nobody else on the network can spend the CardTrader rate limit.
+    ports:
+      - "127.0.0.1:3000:3000"
+    env_file:
+      # Optional: without a token the app still works, CardTrader prices are just disabled.
+      - path: .env
+        required: false
+    environment:
+      FRONTEND_ORIGIN: http://localhost:5173
+    healthcheck:
+      test: ["CMD", "ruby", "-rnet/http", "-e", "exit Net::HTTP.get_response(URI('http://localhost:3000/up')).is_a?(Net::HTTPSuccess)"]
+      interval: 5s
+      retries: 20
+
+  frontend:
+    build: ./frontend
+    ports:
+      - "127.0.0.1:5173:5173"
+    environment:
+      # Read by the browser, so it must be the backend URL as seen from the host.
+      VITE_API_URL: http://localhost:3000
+    depends_on:
+      backend:
+        condition: service_healthy

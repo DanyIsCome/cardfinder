@@ -1,0 +1,101 @@
+import { describe, expect, it } from 'vitest'
+import { act, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { http, HttpResponse } from 'msw'
+import { App } from './App.tsx'
+import { renderWithClient } from './test/render.tsx'
+import { API, server } from './test/server.ts'
+
+async function searchSolRing() {
+  renderWithClient(<App />)
+  await userEvent.type(screen.getByRole('combobox'), 'sol')
+  await userEvent.click(await screen.findByRole('option', { name: 'Sol Ring' }))
+}
+
+describe('App', () => {
+  it('shows a card, its printings and both prices for the newest printing', async () => {
+    await searchSolRing()
+
+    expect(await screen.findByRole('heading', { name: 'Sol Ring' })).toBeInTheDocument()
+    expect(window.location.search).toBe('?card=Sol+Ring')
+    expect(screen.getByRole('button', { name: 'Commander Legends' })).toHaveAttribute('aria-pressed', 'true')
+
+    const prices = screen.getByRole('region', { name: 'Prices for Commander Legends' })
+    expect(within(prices).getByText('Daily reference price')).toBeInTheDocument()
+    expect(within(prices).getAllByText('€1.20').length).toBeGreaterThan(0)
+    expect(within(prices).getByText('Live offers')).toBeInTheDocument()
+    expect(await within(prices).findByText('Cheapest offer')).toBeInTheDocument()
+    expect(within(prices).getAllByText('€0.95').length).toBeGreaterThan(0)
+    expect(within(prices).getByRole('link', { name: 'Buy on CardTrader' })).toHaveAttribute(
+      'href',
+      'https://www.cardtrader.com/cards/55',
+    )
+    expect(within(prices).getByRole('link', { name: 'Search on Cardmarket' })).toHaveAttribute(
+      'href',
+      expect.stringContaining('cardmarket.com'),
+    )
+  })
+
+  it('switches printing and explains when it is not on CardTrader', async () => {
+    await searchSolRing()
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Limited Edition Alpha' }))
+
+    const prices = screen.getByRole('region', { name: 'Prices for Limited Edition Alpha' })
+    expect(await within(prices).findByText('This printing is not listed on CardTrader.')).toBeInTheDocument()
+    expect(within(prices).getAllByText('€1,500.00').length).toBeGreaterThan(0)
+  })
+
+  it('keeps Cardmarket prices visible when the server has no CardTrader token', async () => {
+    server.use(
+      http.get(`${API}/prints/:id/cardtrader`, () =>
+        HttpResponse.json({ error: { code: 'cardtrader_not_configured', message: 'disabled' } }, { status: 503 }),
+      ),
+    )
+    await searchSolRing()
+
+    expect(await screen.findByText(/CardTrader prices are disabled/)).toBeInTheDocument()
+    expect(screen.getAllByText('€1.20').length).toBeGreaterThan(0)
+  })
+
+  it('offers a retry when CardTrader is rate limited', async () => {
+    server.use(
+      http.get(`${API}/prints/:id/cardtrader`, () =>
+        HttpResponse.json({ error: { code: 'rate_limited', message: 'Too many requests' } }, { status: 503 }),
+        { once: true },
+      ),
+    )
+    await searchSolRing()
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Retry' }))
+
+    expect(await screen.findByText('Cheapest offer')).toBeInTheDocument()
+  })
+
+  it('opens a shared link and follows the browser history', async () => {
+    window.history.replaceState(null, '', '/?card=Sol+Ring')
+    renderWithClient(<App />)
+
+    expect(await screen.findByRole('heading', { name: 'Sol Ring' })).toBeInTheDocument()
+    expect(screen.getByRole('combobox')).toHaveValue('Sol Ring')
+
+    act(() => {
+      window.history.pushState(null, '', '/')
+      window.dispatchEvent(new PopStateEvent('popstate'))
+    })
+
+    expect(await screen.findByRole('heading', { name: 'Compare Magic card prices' })).toBeInTheDocument()
+    expect(screen.getByRole('combobox')).toHaveValue('')
+  })
+
+  it('tells the user when a card does not exist', async () => {
+    server.use(
+      http.get(`${API}/cards`, () => HttpResponse.json({ error: { code: 'not_found', message: 'nope' } }, { status: 404 })),
+    )
+    renderWithClient(<App />)
+
+    await userEvent.type(screen.getByRole('combobox'), 'zzzz{Enter}')
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('No card found for “zzzz”.')
+  })
+})

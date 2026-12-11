@@ -1,0 +1,40 @@
+# Shapes Scryfall objects into the small JSON the frontend needs.
+module CardSerializer
+  def self.card(card, prints)
+    {
+      name: card["name"],
+      type_line: card["type_line"],
+      image_url: image_url(card),
+      prints: prints.map { |print| print(print) }
+    }
+  end
+
+  def self.print(print)
+    {
+      id: print["id"],
+      set_code: print["set"],
+      set_name: print["set_name"],
+      collector_number: print["collector_number"],
+      released_at: print["released_at"],
+      rarity: print["rarity"],
+      finishes: print["finishes"],
+      image_url: image_url(print),
+      # Cardmarket reference prices as published daily by Scryfall (EUR).
+      cardmarket: {
+        eur: print.dig("prices", "eur"),
+        eur_foil: print.dig("prices", "eur_foil"),
+        url: https_url(print.dig("purchase_uris", "cardmarket"))
+      }
+    }
+  end
+
+  # Upstream URLs end up in an href: only plain https links get through.
+  def self.https_url(url)
+    url if url.is_a?(String) && url.start_with?("https://")
+  end
+
+  # Double-faced cards keep their images on each face.
+  def self.image_url(card)
+    (card["image_uris"] || card.dig("card_faces", 0, "image_uris"))&.fetch("normal", nil)
+  end
+end

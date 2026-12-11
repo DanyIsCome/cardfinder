@@ -21,6 +21,7 @@ export function Masthead({ cardName, onNavigate }: MastheadProps) {
 
   return (
     <header className="masthead text-white">
+      {isHome && <div aria-hidden="true" className="card-drift" />}
       <div
         className={
           isHome

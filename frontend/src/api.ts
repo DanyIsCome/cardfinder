@@ -18,6 +18,7 @@ export type Print = {
   rarity: string
   finishes: string[]
   image_url: string | null
+  thumbnail_url: string | null
   cardmarket: CardmarketReference
 }
 

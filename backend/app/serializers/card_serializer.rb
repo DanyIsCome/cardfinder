@@ -19,6 +19,7 @@ module CardSerializer
       rarity: print["rarity"],
       finishes: print["finishes"],
       image_url: image_url(print),
+      thumbnail_url: image_url(print, size: "small"),
       # Cardmarket reference prices as published daily by Scryfall (EUR).
       cardmarket: {
         eur: print.dig("prices", "eur"),
@@ -49,7 +50,8 @@ module CardSerializer
   end
 
   # Double-faced cards keep their images on each face.
-  def self.image_url(card)
-    (card["image_uris"] || card.dig("card_faces", 0, "image_uris"))&.fetch("normal", nil)
+  # Sizes: "normal" (488x680) for the card page, "small" (146x204) for thumbnails.
+  def self.image_url(card, size: "normal")
+    (card["image_uris"] || card.dig("card_faces", 0, "image_uris"))&.fetch(size, nil)
   end
 end

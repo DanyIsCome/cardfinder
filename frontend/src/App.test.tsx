@@ -89,6 +89,27 @@ describe('App', () => {
     expect(screen.getByRole('combobox')).toHaveValue('')
   })
 
+  it('shows the printings as a grid of images and selects one from it', async () => {
+    await searchSolRing()
+    await screen.findByRole('heading', { name: 'Sol Ring' })
+
+    await userEvent.click(screen.getByRole('radio', { name: 'Grid' }))
+
+    const printings = screen.getByRole('region', { name: /Printings/ })
+    const commanderLegends = within(printings).getByRole('button', { name: /Commander Legends/ })
+    // The thumbnail is decorative (alt=""): the set name names the button.
+    expect(commanderLegends.querySelector('img')).toHaveAttribute('src', 'https://cards.scryfall.io/small/sol-ring-cmr.jpg')
+    expect(within(printings).queryByRole('table')).not.toBeInTheDocument()
+
+    await userEvent.click(within(printings).getByRole('button', { name: /Limited Edition Alpha/ }))
+
+    expect(screen.getByRole('region', { name: 'Prices for Limited Edition Alpha' })).toBeInTheDocument()
+    expect(within(printings).getByRole('button', { name: /Limited Edition Alpha/ })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    )
+  })
+
   it('goes back to the home page from the logo', async () => {
     await searchSolRing()
     await screen.findByRole('heading', { name: 'Sol Ring' })

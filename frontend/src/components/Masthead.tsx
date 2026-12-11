@@ -20,7 +20,8 @@ export function Masthead({ cardName, onNavigate }: MastheadProps) {
   }
 
   return (
-    <header className={`masthead text-white ${isHome ? 'masthead-hero' : ''}`}>
+    <header className="masthead text-white">
+      {isHome && <div aria-hidden="true" className="card-drift" />}
       <div
         className={
           isHome
@@ -40,6 +41,7 @@ export function Masthead({ cardName, onNavigate }: MastheadProps) {
             <span className="font-extrabold">Finder</span>
           </a>
         </h1>
+        {isHome && <span aria-hidden="true" className="h-1.5 w-18 bg-signal" />}
         {isHome && (
           <p className="max-w-xl text-lg text-balance text-white/85 sm:text-xl">
             Live CardTrader offers next to the daily Cardmarket reference price.

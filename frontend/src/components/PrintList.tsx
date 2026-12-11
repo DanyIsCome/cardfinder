@@ -73,7 +73,7 @@ function PrintTable({ prints, selectedId, onSelect }: PrintListProps) {
                     type="button"
                     onClick={() => onSelect(print.id)}
                     aria-pressed={isSelected}
-                    className="text-left font-medium text-primary hover:underline focus-visible:rounded-sm focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+                    className="text-left font-medium text-ink hover:underline focus-visible:rounded-sm focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
                   >
                     {print.set_name}
                   </button>
@@ -104,7 +104,7 @@ function PrintGrid({ prints, selectedId, onSelect }: PrintListProps) {
               type="button"
               onClick={() => onSelect(print.id)}
               aria-pressed={isSelected}
-              className="flex h-full w-full flex-col gap-2 rounded-xl bg-card p-2 text-left ring-1 ring-foreground/10 transition hover:ring-primary/40 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none aria-pressed:bg-secondary aria-pressed:ring-2 aria-pressed:ring-primary"
+              className="flex h-full w-full flex-col gap-2 rounded-xl bg-card p-2 text-left ring-1 ring-foreground/10 transition hover:ring-ink/40 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none aria-pressed:bg-secondary aria-pressed:ring-2 aria-pressed:ring-ink"
             >
               {print.thumbnail_url ? (
                 // alt="": the set name below already names the button.

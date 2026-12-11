@@ -19,6 +19,7 @@ describe('App', () => {
     expect(await screen.findByRole('heading', { name: 'Sol Ring' })).toBeInTheDocument()
     expect(window.location.search).toBe('?card=Sol+Ring')
     expect(screen.getByRole('button', { name: 'Commander Legends' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByText('Commander Legends · #472 · Artifact')).toBeInTheDocument()
 
     const prices = screen.getByRole('region', { name: 'Prices for Commander Legends' })
     expect(within(prices).getByText('Daily reference price')).toBeInTheDocument()
@@ -43,6 +44,7 @@ describe('App', () => {
 
     const prices = screen.getByRole('region', { name: 'Prices for Limited Edition Alpha' })
     expect(await within(prices).findByText('This printing is not listed on CardTrader.')).toBeInTheDocument()
+    expect(screen.getByText('Limited Edition Alpha · #270 · Artifact')).toBeInTheDocument()
     expect(within(prices).getAllByText('€1,500.00').length).toBeGreaterThan(0)
   })
 

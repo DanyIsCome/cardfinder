@@ -18,7 +18,7 @@ interface SearchBoxProps {
 
 // Right padding leaves room for the clear and search buttons inside the field.
 const INPUT_SIZE = {
-  hero: 'h-14 rounded-2xl pl-5 pr-28 text-lg shadow-[0_20px_50px_rgb(30_0_60_/_0.35)]',
+  hero: 'h-14 rounded-2xl pl-5 pr-28 text-lg shadow-[0_20px_50px_rgb(0_0_0_/_0.3)]',
   bar: 'h-11 rounded-xl pl-4 pr-20 text-base',
 } as const
 
@@ -116,7 +116,7 @@ export function SearchBox({ value, onSelect, variant = 'bar' }: SearchBoxProps) 
         onFocus={() => setIsOpen(true)}
         onBlur={() => setIsOpen(false)}
         onKeyDown={handleKeyDown}
-        className={`w-full bg-white text-slate-900 placeholder:text-slate-500 outline-none focus:ring-4 focus:ring-white/40 ${INPUT_SIZE[variant]}`}
+        className={`w-full bg-white text-foreground placeholder:text-muted-foreground outline-none focus:ring-4 focus:ring-white/40 ${INPUT_SIZE[variant]}`}
       />
       {input && (
         <Button
@@ -134,7 +134,7 @@ export function SearchBox({ value, onSelect, variant = 'bar' }: SearchBoxProps) 
         type="submit"
         size="icon"
         aria-label="Search"
-        className={`${BUTTON_POSITION} bg-gradient-to-br from-violet-600 to-fuchsia-600 hover:brightness-110 ${SEARCH_BUTTON[variant]}`}
+        className={`${BUTTON_POSITION} bg-primary text-primary-foreground hover:bg-primary/90 ${SEARCH_BUTTON[variant]}`}
       >
         <Search aria-hidden="true" className="size-1/2" strokeWidth={2.5} />
       </Button>

@@ -107,7 +107,7 @@ are retried, while a 404 or a missing token is not. The selected card lives in t
 (`?card=Sol+Ring`), so links can be shared and back/forward work, without adding a router for a single
 page. The search box follows the WAI-ARIA combobox pattern (keyboard navigation, `aria-activedescendant`).
 UI components (buttons, cards, tables, badges, alerts, skeletons) come from shadcn/ui: they are
-copied into `src/components/ui/` and themed with the CardFinder violet, so they are plain project code
+copied into `src/components/ui/` and themed with the CardFinder "ink & paper" palette, so they are plain project code
 built on Tailwind and Radix rather than a closed dependency. The search box is the exception: shadcn's
 Combobox is built for picking a value from a list, while CardFinder needs free-text search with
 suggestions, so it stays a custom WAI-ARIA combobox styled with the same tokens.

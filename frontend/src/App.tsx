@@ -6,7 +6,7 @@ export function App() {
   const [cardName, navigate] = useCardParam()
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-800">
+    <div className="min-h-screen bg-background text-foreground">
       <Masthead cardName={cardName} onNavigate={navigate} />
 
       {cardName && (
@@ -16,7 +16,7 @@ export function App() {
         </main>
       )}
 
-      <footer className="mx-auto max-w-6xl px-4 py-8 text-xs text-slate-500">
+      <footer className="mx-auto max-w-6xl px-4 py-8 text-xs text-muted-foreground">
         Card data and Cardmarket reference prices from Scryfall. Offers from the CardTrader API. Not affiliated with
         Wizards of the Coast, Cardmarket or CardTrader.
       </footer>

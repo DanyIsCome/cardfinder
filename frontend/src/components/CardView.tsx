@@ -54,12 +54,15 @@ export function CardView({ cardName }: CardViewProps) {
       </div>
 
       <div className="min-w-0 space-y-6">
-        <header>
+        <header className="card-title-bar sticky top-0 z-[5] -mx-3 bg-background/95 px-3 py-3 backdrop-blur">
           <h2 className="text-3xl font-bold">{card.name}</h2>
-          <p className="text-muted-foreground">{card.type_line}</p>
+          <p className="text-muted-foreground">
+            {selected && `${selected.set_name} · #${selected.collector_number} · `}
+            {card.type_line}
+          </p>
         </header>
 
-        <div ref={pricesRef} className="scroll-mt-6">
+        <div ref={pricesRef} className="scroll-mt-28">
           {selected ? <PrintPrices print={selected} /> : <p>No paper printings found.</p>}
         </div>
 

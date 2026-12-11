@@ -26,6 +26,8 @@
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
+  --color-ink: var(--ink);
+  --color-signal: var(--signal);
   --radius-sm: calc(var(--radius) * 0.6);
   --radius-md: calc(var(--radius) * 0.8);
   --radius-lg: var(--radius);
@@ -33,26 +35,29 @@
   --radius-2xl: calc(var(--radius) * 1.8);
 }
 
-/* Light theme only. Primary is the CardFinder violet (violet-600). */
+/* Light theme only. "Ink & paper": navy ink on warm paper, vermilion reserved for actions. */
 :root {
-  --background: oklch(0.984 0.003 247.858); /* slate-50 */
-  --foreground: oklch(0.208 0.042 265.755); /* slate-900 */
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.208 0.042 265.755);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.208 0.042 265.755);
-  --primary: oklch(0.541 0.281 293.009);
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.969 0.016 293.756); /* violet-50 */
-  --secondary-foreground: oklch(0.432 0.232 292.759); /* violet-800 */
-  --muted: oklch(0.968 0.007 247.896); /* slate-100 */
-  --muted-foreground: oklch(0.446 0.043 257.281); /* slate-600 */
-  --accent: oklch(0.969 0.016 293.756);
-  --accent-foreground: oklch(0.432 0.232 292.759);
+  --ink: #1b2a4a; /* brand navy: masthead, links, selection */
+  --signal: #e4572e; /* brand vermilion: decorative accents only */
+  --background: #f6f4ef; /* warm paper */
+  --foreground: #14161a;
+  --card: #ffffff;
+  --card-foreground: #14161a;
+  --popover: #ffffff;
+  --popover-foreground: #14161a;
+  /* Darker than --signal so white text on it passes WCAG AA (5.2:1). */
+  --primary: #c2401c;
+  --primary-foreground: #ffffff;
+  --secondary: #e9edf5; /* light ink tint */
+  --secondary-foreground: #1b2a4a;
+  --muted: #efece5;
+  --muted-foreground: #5a5e66;
+  --accent: #e9edf5;
+  --accent-foreground: #1b2a4a;
   --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.929 0.013 255.508); /* slate-200 */
-  --input: oklch(0.869 0.022 252.894); /* slate-300 */
-  --ring: oklch(0.702 0.183 293.541); /* violet-400 */
+  --border: #e4e0d6;
+  --input: #cfc9bc;
+  --ring: #5b6b8c;
   --radius: 0.625rem;
 }
 
@@ -85,24 +90,7 @@ input[type="search"]::-webkit-search-cancel-button {
      opened from the header is never covered. isolation alone would trap it. */
   z-index: 10;
   isolation: isolate;
-  background:
-    radial-gradient(circle at 15% 20%, rgb(255 255 255 / 0.12), transparent 40%),
-    radial-gradient(circle at 85% 80%, rgb(255 255 255 / 0.08), transparent 45%),
-    linear-gradient(135deg, #5b21b6 0%, #7c3aed 40%, #c026d3 100%);
-}
-
-/* Faint grid on the hero, fading towards the edges. */
-.masthead-hero::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  pointer-events: none;
-  background-image:
-    linear-gradient(rgb(255 255 255 / 0.06) 1px, transparent 1px),
-    linear-gradient(90deg, rgb(255 255 255 / 0.06) 1px, transparent 1px);
-  background-size: 48px 48px;
-  mask-image: radial-gradient(circle at center, black, transparent 75%);
+  background: var(--ink);
 }
 
 /* Elements the View Transition morphs between the hero and the bar. */

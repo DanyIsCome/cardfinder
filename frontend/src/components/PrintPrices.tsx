@@ -26,7 +26,9 @@ interface LanguageFilterProps {
 // kinds of price, and the UI says so explicitly.
 export function PrintPrices({ print, language, onLanguageChange }: PrintPricesProps) {
   return (
-    <section aria-label={`Prices for ${print.set_name}`} className="grid gap-4 xl:grid-cols-2">
+    // items-start: each panel keeps its own height. Stretched to the row, the shorter Cardmarket
+    // panel would show a large empty area under its text.
+    <section aria-label={`Prices for ${print.set_name}`} className="grid gap-4 xl:grid-cols-2 xl:items-start">
       <CardmarketPanel print={print} />
       <CardtraderPanel printId={print.id} language={language} onLanguageChange={onLanguageChange} />
     </section>
@@ -116,8 +118,7 @@ function CardtraderPanel({ printId, language, onLanguageChange }: LanguageFilter
       // No fixed height: the panel grows with its offers, so nothing scrolls inside it
       // (a scroll inside the page scroll is awkward, above all on touch screens).
       // Side by side (xl), a minimum height keeps short states (loading, errors, few offers)
-      // from making the page jump when switching printing; the grid row also gives both
-      // panels the same height.
+      // from making the page jump when switching printing.
       className="xl:min-h-[34rem]"
       footer={data && <BuyLink href={data.url} label={data.cheapest ? 'Buy on CardTrader' : 'Open on CardTrader'} />}
     >

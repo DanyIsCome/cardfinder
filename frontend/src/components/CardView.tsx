@@ -44,8 +44,10 @@ export function CardView({ cardName }: CardViewProps) {
     card.prints[0]
 
   return (
-    <article className="grid gap-8 md:grid-cols-[280px_1fr]">
-      <div className="md:sticky md:top-6 md:self-start">
+    // Mobile: a small image next to the name and printing, so the prices show on the first screen.
+    // md and up: the large image stays in its own sticky column, the name bar sticks on scroll.
+    <article className="grid grid-cols-[7rem_minmax(0,1fr)] gap-x-4 gap-y-6 md:grid-cols-[280px_minmax(0,1fr)] md:gap-x-8">
+      <div className="md:sticky md:top-6 md:row-span-2 md:self-start">
         {(selected?.image_url ?? card.image_url) && (
           <img
             src={selected?.image_url ?? card.image_url ?? undefined}
@@ -55,16 +57,16 @@ export function CardView({ cardName }: CardViewProps) {
         )}
       </div>
 
-      <div className="min-w-0 space-y-6">
-        <header className="card-title-bar sticky top-0 z-[5] -mx-3 bg-background/95 px-3 py-3 backdrop-blur">
-          <h2 className="text-3xl font-bold">{card.name}</h2>
-          <p className="text-muted-foreground">
-            {selected && `${selected.set_name} · #${selected.collector_number} · `}
-            {card.type_line}
-          </p>
-        </header>
+      <header className="card-title-bar self-center md:sticky md:top-0 md:z-[5] md:-mx-3 md:self-start md:bg-background/95 md:px-3 md:py-3 md:backdrop-blur">
+        <h2 className="text-2xl font-bold md:text-3xl">{card.name}</h2>
+        <p className="text-muted-foreground">
+          {selected && `${selected.set_name} · #${selected.collector_number} · `}
+          {card.type_line}
+        </p>
+      </header>
 
-        <div ref={pricesRef} className="scroll-mt-28">
+      <div className="col-span-2 min-w-0 space-y-6 md:col-span-1 md:col-start-2">
+        <div ref={pricesRef} className="scroll-mt-6 md:scroll-mt-28">
           {selected ? <PrintPrices print={selected} language={language} onLanguageChange={setLanguage} /> : <p>No paper printings found.</p>}
         </div>
 

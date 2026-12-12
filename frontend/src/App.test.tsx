@@ -107,6 +107,43 @@ describe('App', () => {
     expect(screen.getByRole('combobox')).toHaveValue('')
   })
 
+  it('sorts the printings by Cardmarket reference price with accessible headers', async () => {
+    await searchSolRing()
+    await screen.findByRole('heading', { name: 'Sol Ring' })
+    const printings = screen.getByRole('region', { name: /Printings/ })
+    const setNames = () =>
+      within(printings)
+        .getAllByRole('row')
+        .slice(1)
+        .map((row) => within(row).getAllByRole('button')[0].textContent)
+
+    const released = within(printings).getByRole('columnheader', { name: 'Released' })
+    const price = within(printings).getByRole('columnheader', { name: 'Cardmarket ref.' })
+    expect(released).toHaveAttribute('aria-sort', 'descending')
+    expect(price).toHaveAttribute('aria-sort', 'none')
+
+    await userEvent.click(within(price).getByRole('button', { name: 'Cardmarket ref.' }))
+    expect(price).toHaveAttribute('aria-sort', 'ascending')
+    expect(released).toHaveAttribute('aria-sort', 'none')
+    expect(setNames()).toEqual(['Commander Legends', 'Limited Edition Alpha'])
+
+    await userEvent.click(within(price).getByRole('button', { name: 'Cardmarket ref.' }))
+    expect(price).toHaveAttribute('aria-sort', 'descending')
+    expect(setNames()).toEqual(['Limited Edition Alpha', 'Commander Legends'])
+  })
+
+  it('selects the cheapest printing from the summary above the printings', async () => {
+    await searchSolRing()
+    await userEvent.click(await screen.findByRole('button', { name: 'Limited Edition Alpha' }))
+
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Cheapest printing: Commander Legends · €1.20 (Cardmarket ref.)' }),
+    )
+
+    expect(screen.getByRole('region', { name: 'Prices for Commander Legends' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Commander Legends' })).toHaveAttribute('aria-pressed', 'true')
+  })
+
   it('shows the printings as a grid of images and selects one from it', async () => {
     await searchSolRing()
     await screen.findByRole('heading', { name: 'Sol Ring' })
@@ -114,7 +151,7 @@ describe('App', () => {
     await userEvent.click(screen.getByRole('radio', { name: 'Grid' }))
 
     const printings = screen.getByRole('region', { name: /Printings/ })
-    const commanderLegends = within(printings).getByRole('button', { name: /Commander Legends/ })
+    const commanderLegends = within(printings).getByRole('button', { name: /^Commander Legends/ })
     // The thumbnail is decorative (alt=""): the set name names the button.
     expect(commanderLegends.querySelector('img')).toHaveAttribute('src', 'https://cards.scryfall.io/small/sol-ring-cmr.jpg')
     expect(within(printings).queryByRole('table')).not.toBeInTheDocument()

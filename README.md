@@ -98,6 +98,15 @@ offers a retry button.
 CardTrader offers for all of them would take minutes at 1 request/second. The printings table shows
 the free Scryfall data, and CardTrader offers are fetched only for the printing the user selects.
 
+This is a deliberate trade-off for the main question, "where is this card cheapest?". The table can
+be sorted by Cardmarket reference price (non-foil or foil; printings without a price always go last),
+and a "Cheapest printing" shortcut selects the lowest one. Both use Scryfall prices, which arrive with
+the card in a single request, so they are instant and cost no CardTrader quota. The cheapest *live*
+offer across every printing would need one CardTrader request per printing: about two and a half
+minutes for Sol Ring, repeated whenever the 10-minute cache expires. So the comparison across
+printings uses the daily reference price, and live CardTrader prices stay one click away for the
+printing you pick.
+
 **Plain Ruby services instead of gems.** HTTP goes through `Net::HTTP` (stdlib) in a 40-line
 `HttpJson` helper that maps failures to exceptions. `ScryfallClient`, `CardtraderClient` and
 `OfferSummary` are plain objects, easy to read and to test. No database: nothing is persisted, so

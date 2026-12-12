@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { ApiError, fetchCard } from '../api.ts'
+import { CardNotFound } from './CardNotFound.tsx'
 import { PrintList } from './PrintList.tsx'
 import { PrintPrices } from './PrintPrices.tsx'
 import { Alert, AlertDescription } from '@/components/ui/alert.tsx'
@@ -8,9 +9,10 @@ import { Skeleton } from '@/components/ui/skeleton.tsx'
 
 interface CardViewProps {
   cardName: string
+  onNavigate: (cardName: string) => void
 }
 
-export function CardView({ cardName }: CardViewProps) {
+export function CardView({ cardName, onNavigate }: CardViewProps) {
   const { data: card, error, isPending } = useQuery({
     queryKey: ['card', cardName.toLowerCase()],
     queryFn: ({ signal }) => fetchCard(cardName, signal),
@@ -28,11 +30,13 @@ export function CardView({ cardName }: CardViewProps) {
   }
 
   if (isPending) return <CardSkeleton />
+  if (error instanceof ApiError && error.status === 404) {
+    return <CardNotFound cardName={cardName} onNavigate={onNavigate} />
+  }
   if (error) {
-    const message = error instanceof ApiError && error.status === 404 ? `No card found for “${cardName}”.` : error.message
     return (
       <Alert variant="destructive">
-        <AlertDescription>{message}</AlertDescription>
+        <AlertDescription>{error.message}</AlertDescription>
       </Alert>
     )
   }

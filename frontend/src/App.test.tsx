@@ -199,7 +199,7 @@ describe('App', () => {
     expect(await screen.findByRole('heading', { name: 'Sol Ring' })).toBeInTheDocument()
   })
 
-  it('tells the user when a card does not exist', async () => {
+  it('tells the user when a card does not exist, as a neutral state rather than an error', async () => {
     server.use(
       http.get(`${API}/cards`, () => HttpResponse.json({ error: { code: 'not_found', message: 'nope' } }, { status: 404 })),
     )
@@ -207,6 +207,28 @@ describe('App', () => {
 
     await userEvent.type(screen.getByRole('combobox'), 'zzzz{Enter}')
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('No card found for “zzzz”.')
+    const notFound = await screen.findByRole('status')
+    expect(notFound).toHaveTextContent('No card named “zzzz”.')
+    expect(await within(notFound).findByText(/Check the spelling/)).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  it('suggests similar card names and opens one', async () => {
+    server.use(
+      http.get(`${API}/cards`, ({ request }) =>
+        new URL(request.url).searchParams.get('name') === 'Sol Rign'
+          ? HttpResponse.json({ error: { code: 'not_found', message: 'nope' } }, { status: 404 })
+          : HttpResponse.json({ data: solRing }),
+      ),
+    )
+    renderWithClient(<App />)
+    await userEvent.type(screen.getByRole('combobox'), 'Sol Rign{Enter}')
+
+    // "sol rign" matches nothing, so the suggestions come from the first word, "sol".
+    const notFound = await screen.findByRole('status')
+    await userEvent.click(await within(notFound).findByRole('button', { name: 'Sol Ring' }))
+
+    expect(await screen.findByRole('heading', { name: 'Sol Ring' })).toBeInTheDocument()
+    expect(window.location.search).toBe('?card=Sol+Ring')
   })
 })

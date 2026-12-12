@@ -13,6 +13,21 @@ async function searchSolRing() {
 }
 
 describe('App', () => {
+  it('shows the data sources and the Wizards of the Coast Fan Content notice in the footer', () => {
+    renderWithClient(<App />)
+
+    const footer = screen.getByRole('contentinfo')
+    expect(footer).toHaveTextContent('Not affiliated with Scryfall, Cardmarket or CardTrader.')
+    expect(footer).toHaveTextContent(
+      'CardFinder is unofficial Fan Content permitted under the Fan Content Policy. Not approved/endorsed by Wizards. ' +
+        'Portions of the materials used are property of Wizards of the Coast. ©Wizards of the Coast LLC.',
+    )
+    expect(within(footer).getByRole('link', { name: 'Fan Content Policy' })).toHaveAttribute(
+      'href',
+      'https://company.wizards.com/en/legal/fancontentpolicy',
+    )
+  })
+
   it('shows a card, its printings and both prices for the newest printing', async () => {
     await searchSolRing()
 

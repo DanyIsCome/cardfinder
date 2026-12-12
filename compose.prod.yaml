@@ -7,13 +7,13 @@ services:
   backend:
     build: ./backend
     env_file:
-      # CARDTRADER_API_TOKEN and SECRET_KEY_BASE (see env.example).
+      # CARDTRADER_API_TOKEN and SECRET_KEY_BASE (see .env.example).
       - path: .env
         required: false
     environment:
       RAILS_ENV: production
       # Rails refuses to boot in production without it: fail early with a clear message.
-      SECRET_KEY_BASE: ${SECRET_KEY_BASE:?Set SECRET_KEY_BASE in .env, see env.example}
+      SECRET_KEY_BASE: ${SECRET_KEY_BASE:?Set SECRET_KEY_BASE in .env, see .env.example}
     healthcheck:
       test: ["CMD", "ruby", "-rnet/http", "-e", "exit Net::HTTP.get_response(URI('http://localhost:3000/up')).is_a?(Net::HTTPSuccess)"]
       interval: 5s
@@ -25,7 +25,7 @@ services:
       dockerfile: Dockerfile.prod
       args:
         # Empty: the browser calls /api on this nginx (no CORS). Split deployment only:
-        # the API URL, with FRONTEND_ORIGIN set on the backend (see env.example).
+        # the API URL, with FRONTEND_ORIGIN set on the backend (see .env.example).
         VITE_API_URL: ${VITE_API_URL:-}
     ports:
       - "127.0.0.1:8080:80"

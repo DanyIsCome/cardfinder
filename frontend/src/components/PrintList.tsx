@@ -4,10 +4,21 @@ import { ArrowDown, ArrowUp, ArrowUpDown, LayoutGrid, List } from 'lucide-react'
 import type { Print } from '../api.ts'
 import { formatEuroString } from '../format.ts'
 import { cheapestPrint, DEFAULT_SORT, nextSort, sortPrints, type PrintSort, type SortKey } from '../printSort.ts'
+import { useMediaQuery } from '../useMediaQuery.ts'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table.tsx'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group.tsx'
 
 type View = 'list' | 'grid'
+
+// Below this width the printings column is too narrow for five table columns (about 424px
+// at 768px, next to the card image), so the list view shows one card per printing instead.
+const TABLE_MIN_WIDTH = '(min-width: 64rem)'
+
+const SORT_LABELS: Record<SortKey, string> = {
+  released: 'Released',
+  eur: 'Cardmarket ref.',
+  eur_foil: 'Foil ref.',
+}
 
 interface PrintListProps {
   prints: Print[]
@@ -26,6 +37,8 @@ export function PrintList({ prints, selectedId, onSelect }: PrintListProps) {
   const [sort, setSort] = useState<PrintSort>(DEFAULT_SORT)
   const sorted = sortPrints(prints, sort)
   const onSort = (key: SortKey) => setSort((current) => nextSort(current, key))
+  const isWide = useMediaQuery(TABLE_MIN_WIDTH)
+  const isTable = view === 'list' && isWide
 
   return (
     <section aria-labelledby="prints-heading">
@@ -51,11 +64,11 @@ export function PrintList({ prints, selectedId, onSelect }: PrintListProps) {
         </ToggleGroup>
       </div>
       <CheapestPrinting prints={prints} onSelect={onSelect} />
-      {view === 'grid' ? (
-        <PrintGrid prints={sorted} selectedId={selectedId} onSelect={onSelect} />
-      ) : (
-        <PrintTable prints={sorted} selectedId={selectedId} onSelect={onSelect} sort={sort} onSort={onSort} />
-      )}
+      {/* The table sorts from its headers; the cards and the grid need a control of their own. */}
+      {!isTable && <SortControl sort={sort} onSort={onSort} />}
+      {isTable && <PrintTable prints={sorted} selectedId={selectedId} onSelect={onSelect} sort={sort} onSort={onSort} />}
+      {view === 'list' && !isTable && <PrintCards prints={sorted} selectedId={selectedId} onSelect={onSelect} />}
+      {view === 'grid' && <PrintGrid prints={sorted} selectedId={selectedId} onSelect={onSelect} />}
     </section>
   )
 }
@@ -81,6 +94,39 @@ function CheapestPrinting({ prints, onSelect }: Pick<PrintListProps, 'prints' | 
         <span className="text-muted-foreground">({source})</span>
       </span>
     </button>
+  )
+}
+
+// Same rules as the table headers (nextSort): picking a new key applies its natural direction,
+// the direction button flips the current one.
+function SortControl({ sort, onSort }: SortProps) {
+  const Icon = sort.direction === 'ascending' ? ArrowUp : ArrowDown
+  return (
+    <div className="mb-3 flex items-center gap-2 text-sm">
+      <label htmlFor="printings-sort" className="text-muted-foreground">
+        Sort by
+      </label>
+      <select
+        id="printings-sort"
+        value={sort.key}
+        onChange={(event) => onSort(event.target.value as SortKey)}
+        className="h-8 rounded-md bg-card px-2 ring-1 ring-foreground/15 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+      >
+        {(Object.keys(SORT_LABELS) as SortKey[]).map((key) => (
+          <option key={key} value={key}>
+            {SORT_LABELS[key]}
+          </option>
+        ))}
+      </select>
+      <button
+        type="button"
+        onClick={() => onSort(sort.key)}
+        aria-label={`Sort direction: ${sort.direction}`}
+        className="grid size-8 place-items-center rounded-md bg-card ring-1 ring-foreground/15 hover:text-ink focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+      >
+        <Icon aria-hidden="true" className="size-4" />
+      </button>
+    </div>
   )
 }
 
@@ -115,7 +161,7 @@ function PrintTable({ prints, selectedId, onSelect, sort, onSort }: PrintListPro
         <TableHeader>
           <TableRow>
             <TableHead className="px-3">Set</TableHead>
-            <TableHead className="px-3">#</TableHead>
+            <TableHead className="w-0 px-3">#</TableHead>
             <SortableHead sortKey="released" sort={sort} onSort={onSort}>
               Released
             </SortableHead>
@@ -136,7 +182,8 @@ function PrintTable({ prints, selectedId, onSelect, sort, onSort }: PrintListPro
                 data-state={isSelected ? 'selected' : undefined}
                 className="data-[state=selected]:bg-secondary"
               >
-                <TableCell className="px-3">
+                {/* Wrapping set names keep the table inside its column instead of scrolling sideways. */}
+                <TableCell className="px-3 whitespace-normal">
                   <button
                     type="button"
                     onClick={() => onSelect(print.id)}
@@ -145,7 +192,7 @@ function PrintTable({ prints, selectedId, onSelect, sort, onSort }: PrintListPro
                   >
                     {print.set_name}
                   </button>
-                  <span className="ml-2 text-xs text-muted-foreground uppercase">{print.set_code}</span>
+                  <span className="block text-xs text-muted-foreground uppercase">{print.set_code}</span>
                 </TableCell>
                 <TableCell className="px-3 text-muted-foreground">{print.collector_number}</TableCell>
                 <TableCell className="px-3 text-muted-foreground">{print.released_at}</TableCell>
@@ -157,6 +204,40 @@ function PrintTable({ prints, selectedId, onSelect, sort, onSort }: PrintListPro
         </TableBody>
       </Table>
     </div>
+  )
+}
+
+// Narrow screens: one card per printing, set on the first line, date and prices on the second.
+function PrintCards({ prints, selectedId, onSelect }: PrintListProps) {
+  return (
+    <ul className="divide-y divide-foreground/10 overflow-hidden rounded-xl bg-card ring-1 ring-foreground/10">
+      {prints.map((print) => (
+        <li key={print.id}>
+          <button
+            type="button"
+            onClick={() => onSelect(print.id)}
+            aria-pressed={print.id === selectedId}
+            className="flex w-full flex-col gap-1 px-3 py-2.5 text-left hover:bg-secondary/50 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none focus-visible:ring-inset aria-pressed:bg-secondary"
+          >
+            <span className="flex items-baseline justify-between gap-3">
+              <span data-slot="set-name" className="font-medium text-ink">
+                {print.set_name}
+              </span>
+              <span className="shrink-0 text-xs text-muted-foreground uppercase">
+                {print.set_code} · #{print.collector_number}
+              </span>
+            </span>
+            <span className="flex flex-wrap items-baseline justify-between gap-x-3 text-sm text-muted-foreground">
+              <span>{print.released_at}</span>
+              <span className="tabular-nums">
+                Cardmarket <span className="font-medium text-foreground">{formatEuroString(print.cardmarket.eur) ?? '—'}</span>
+                {' · '}Foil <span className="font-medium text-foreground">{formatEuroString(print.cardmarket.eur_foil) ?? '—'}</span>
+              </span>
+            </span>
+          </button>
+        </li>
+      ))}
+    </ul>
   )
 }
 

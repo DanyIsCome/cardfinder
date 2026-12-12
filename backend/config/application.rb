@@ -18,6 +18,11 @@ require "action_view/railtie"
 # you've limited to :test, :development, or :production.
 Bundler.require(*Rails.groups)
 
+# An empty SECRET_KEY_BASE= line in the env file reaches Rails as "", which Rails rejects on
+# every request instead of generating its local development key. Treat empty as unset.
+# Production still needs a real key: compose.prod.yaml refuses to start without one.
+ENV.delete("SECRET_KEY_BASE") if ENV["SECRET_KEY_BASE"].to_s.strip.empty?
+
 module CardFinder
   class Application < Rails::Application
     # Initialize configuration defaults for originally generated Rails version.

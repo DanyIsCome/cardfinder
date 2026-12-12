@@ -52,7 +52,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      # No CardTrader token: the app must still start (CardTrader panel disabled).
+      # Exactly the README quick start: copy the template untouched, so no CardTrader token.
+      # The app must still start, with the CardTrader panel disabled.
+      - run: cp .env.example .env
       - run: docker compose up --build --detach --wait
       - run: curl --fail --silent --show-error http://localhost:3000/up
       - run: curl --fail --silent --show-error --output /dev/null http://localhost:5173

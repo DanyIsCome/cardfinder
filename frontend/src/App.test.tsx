@@ -48,6 +48,22 @@ describe('App', () => {
     expect(within(prices).getAllByText('€1,500.00').length).toBeGreaterThan(0)
   })
 
+  it('filters CardTrader offers by language, and shows all of them again when none is selected', async () => {
+    await searchSolRing()
+    const prices = await screen.findByRole('region', { name: 'Prices for Commander Legends' })
+    const english = await within(prices).findByRole('button', { name: 'EN · €1.10' })
+    expect(english).toHaveAttribute('aria-pressed', 'false')
+
+    await userEvent.click(english)
+    expect(english).toHaveAttribute('aria-pressed', 'true')
+    expect(await within(prices).findByText('Near Mint · EN')).toBeInTheDocument()
+    expect(within(prices).getByText(/2 offers in EN/)).toBeInTheDocument()
+
+    await userEvent.click(english)
+    expect(english).toHaveAttribute('aria-pressed', 'false')
+    expect(await within(prices).findByText('Slightly Played · IT')).toBeInTheDocument()
+  })
+
   it('keeps Cardmarket prices visible when the server has no CardTrader token', async () => {
     server.use(
       http.get(`${API}/prints/:id/cardtrader`, () =>

@@ -23,6 +23,20 @@ RSpec.describe OfferSummary do
     ])
   end
 
+  context "with a language selected" do
+    subject(:summary) { described_class.call(JSON.parse(fixture("cardtrader_products"))["55"], language: "en") }
+
+    it "limits the count, cheapest offer and conditions to that language" do
+      expect(summary[:offers_count]).to eq(2)
+      expect(summary[:cheapest]).to include(price_cents: 150, language: "en")
+      expect(summary[:by_condition].map { |row| row[:min_price_cents] }).to eq([ 150, 480 ])
+    end
+
+    it "keeps every language in the language list, so the user can switch" do
+      expect(summary[:by_language].map { |row| row[:language] }).to eq(%w[it en])
+    end
+  end
+
   it "takes the currency from the listings" do
     expect(summary[:currency]).to eq("EUR")
   end

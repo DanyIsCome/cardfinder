@@ -26,7 +26,7 @@ interface LanguageFilterProps {
 // kinds of price, and the UI says so explicitly.
 export function PrintPrices({ print, language, onLanguageChange }: PrintPricesProps) {
   return (
-    <section aria-label={`Prices for ${print.set_name}`} className="grid gap-4 lg:grid-cols-2">
+    <section aria-label={`Prices for ${print.set_name}`} className="grid gap-4 xl:grid-cols-2">
       <CardmarketPanel print={print} />
       <CardtraderPanel printId={print.id} language={language} onLanguageChange={onLanguageChange} />
     </section>

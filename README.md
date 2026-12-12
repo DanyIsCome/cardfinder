@@ -5,12 +5,50 @@ A small price comparison tool for Magic: The Gathering singles. Search a card, p
 
 Built with a Rails API backend and a React frontend.
 
+<p align="center">
+  <img src="docs/screenshots/sol-ring-desktop.png" alt="Sol Ring on desktop: the card image, the Cardmarket reference price and live CardTrader offers side by side" width="72%">
+  <img src="docs/screenshots/sol-ring-mobile.png" alt="Sol Ring on a phone: a small card image next to the name, with the prices on the first screen" width="24%">
+</p>
+
+## Highlights
+
+- **Scryfall and CardTrader linked by `scryfall_id`.** Every CardTrader blueprint carries the Scryfall id
+  of its printing, so offers match the exact printing, not just the card name.
+  See [How it works](#how-it-works).
+- **The CardTrader token never reaches the browser.** The Rails API is the only gateway to both
+  upstream APIs. See [Backend](#backend).
+- **Caching and rate limits by design.** Cache lifetimes follow how fast each source changes, and a
+  throttle keeps CardTrader within 1 request per second. See [Caching and rate limits](#caching-and-rate-limits).
+- **A deliberate "cheapest printing" trade-off.** Printings are compared by Cardmarket reference price;
+  live CardTrader offers load for the selected printing only. See [Known limitations](#known-limitations).
+- **No test calls a real API, and CI runs every check** (tests, linters, security audits and a Docker
+  smoke test) on each push. See [Running the tests](#running-the-tests).
+
+**Tech stack:** Ruby 4.0 · Rails 8.1 (API only) · Puma 8.2 · RSpec 3.13 · React 19 · TypeScript 7.0 ·
+Vite 8 · TanStack Query 5 · Tailwind CSS 4 · shadcn/ui · Vitest 5 · Node 24 · Docker Compose · nginx 1.29
+
+## Contents
+
+- [Quick start](#quick-start)
+  - [Running the tests](#running-the-tests)
+- [How it works](#how-it-works)
+- [Architecture decisions](#architecture-decisions)
+  - [Backend](#backend)
+  - [Caching and rate limits](#caching-and-rate-limits)
+  - [Frontend](#frontend)
+  - [Docker and deployment](#docker-and-deployment)
+  - [CORS](#cors)
+- [Known limitations](#known-limitations)
+- [With more time](#with-more-time)
+- [Future ideas](#future-ideas)
+- [Legal](#legal)
+
 ## Quick start
 
 Requirements: Docker with Compose v2.24 or later.
 
 ```bash
-cp env.example .env               # optional: add your CardTrader token
+cp .env.example .env              # optional: add your CardTrader token
 docker compose up --build
 ```
 
@@ -19,7 +57,7 @@ docker compose up --build
 
 The CardTrader token is **optional**. Without it, everything works except the CardTrader panel, which
 explains that the source is disabled. To enable it, get a personal token from your CardTrader account
-(Settings → API) and set `CARDTRADER_API_TOKEN` in `.env`. `env.example` lists every variable the app
+(Settings → API) and set `CARDTRADER_API_TOKEN` in `.env`. `.env.example` lists every variable the app
 reads, with a description of each.
 
 ### Running the tests
@@ -67,6 +105,8 @@ of the printing it represents. To find the offers for a printing, the backend:
 
 ## Architecture decisions
 
+### Backend
+
 **Two price sources, two different meanings.** CardTrader prices are real listings you can buy now.
 The Cardmarket figure is a reference price published once a day and redistributed by Scryfall:
 Cardmarket does not grant API access, and the project deliberately does not scrape it. The UI labels
@@ -76,6 +116,13 @@ users never compare them as if they were the same thing.
 **Backend as the only gateway.** The browser never calls CardTrader or Scryfall directly. This keeps
 the personal CardTrader token on the server (read from the environment, never logged or returned, never
 in the repository), and lets one place handle caching and rate limits for every user.
+
+**Plain Ruby services instead of gems.** HTTP goes through `Net::HTTP` (stdlib) in a 40-line
+`HttpJson` helper that maps failures to exceptions. `ScryfallClient`, `CardtraderClient` and
+`OfferSummary` are plain objects, easy to read and to test. No database: nothing is persisted, so
+Active Record is not loaded.
+
+### Caching and rate limits
 
 **Caching by how fast data changes** (`Rails.cache`, memory store):
 
@@ -107,12 +154,9 @@ minutes for Sol Ring, repeated whenever the 10-minute cache expires. So the comp
 printings uses the daily reference price, and live CardTrader prices stay one click away for the
 printing you pick.
 
-**Plain Ruby services instead of gems.** HTTP goes through `Net::HTTP` (stdlib) in a 40-line
-`HttpJson` helper that maps failures to exceptions. `ScryfallClient`, `CardtraderClient` and
-`OfferSummary` are plain objects, easy to read and to test. No database: nothing is persisted, so
-Active Record is not loaded.
+### Frontend
 
-**Frontend.** React 19 with TypeScript on Vite. The React Compiler is enabled, so components carry no
+React 19 with TypeScript on Vite. The React Compiler is enabled, so components carry no
 manual `useMemo`/`useCallback`. TanStack Query handles server state (caching, request cancellation,
 retries), so no Redux or other global store is needed. Retries are selective: network and 5xx errors
 are retried, while a 404 or a missing token is not. The selected card lives in the URL
@@ -128,6 +172,8 @@ Fonts). The home page is a full-screen hero that shrinks into the header when a 
 animation uses the browser's View Transitions API, so there is no animation library and no layout
 measuring in JavaScript; browsers without it switch instantly, and `prefers-reduced-motion` disables it.
 
+### Docker and deployment
+
 **One origin for the browser.** The frontend calls relative paths (`/api/...`). In development the
 Vite dev server proxies `/api` to Rails (`server.proxy` in `vite.config.ts`, target `API_PROXY_TARGET`);
 in production nginx does the same. The browser therefore never makes a cross-origin request, and
@@ -141,7 +187,7 @@ setup works wherever the repository is cloned. This stack runs both services in 
 **Production-like stack.** `compose.prod.yaml` builds the frontend into static files served by nginx
 (`frontend/Dockerfile.prod`, `frontend/nginx.conf`), which also forwards `/api` to Rails running with
 `RAILS_ENV=production`. Only nginx is published (http://localhost:8080); Rails is reachable through it
-alone. It needs `SECRET_KEY_BASE` in `.env` (see `env.example`):
+alone. It needs `SECRET_KEY_BASE` in `.env` (see `.env.example`):
 
 ```bash
 docker compose -f compose.prod.yaml up --build
@@ -149,6 +195,8 @@ docker compose -f compose.prod.yaml up --build
 
 It is a production *configuration*, not a deployment: there is no TLS, and the backend reuses the
 development image (it still contains the build tools that `bin/ci` needs).
+
+### CORS
 
 **CORS only for a split deployment.** By default the page and the API share one origin in both
 stacks, so the browser applies no CORS check and the API sends no CORS headers: no other website can
@@ -164,7 +212,7 @@ code:
 - `VITE_API_URL=https://be.cardfinder.com` when building the frontend, so it calls that URL instead
   of the relative `/api`. It is fixed at build time: changing it means rebuilding the frontend.
 
-Both are empty by default (`env.example`). Specs cover both modes: no CORS headers without
+Both are empty by default (`.env.example`). Specs cover both modes: no CORS headers without
 `FRONTEND_ORIGIN`, and with it only the listed origins on API paths.
 
 ## Known limitations
@@ -200,3 +248,22 @@ Both are empty by default (`env.example`). Specs cover both modes: no CORS heade
   offers expansion by expansion at no more than 1 request per second, stores the cheapest offer per
   printing in the shared cache, and the table fills them in as they arrive. "Cheapest printing" could
   then compare live CardTrader prices instead of the Cardmarket reference.
+
+## Future ideas
+
+- **More price sources.** Scryfall already provides TCGplayer prices in USD next to the Cardmarket
+  ones, so a TCGplayer column needs no new integration, only a currency label that keeps USD and EUR
+  apart.
+- **Monetization through affiliate links**, keeping the price ranking independent from commissions:
+  offers are always ordered by price, never by the affiliate rate of the marketplace.
+
+## Legal
+
+Card data, images and Cardmarket reference prices from Scryfall; offers from the CardTrader API.
+Not affiliated with Scryfall, Cardmarket or CardTrader.
+
+CardFinder is unofficial Fan Content permitted under the
+[Fan Content Policy](https://company.wizards.com/en/legal/fancontentpolicy). Not approved/endorsed by
+Wizards. Portions of the materials used are property of Wizards of the Coast. ©Wizards of the Coast LLC.
+
+Copyright (c) 2026 Matteo Danieli. All rights reserved. See [LICENSE](LICENSE).

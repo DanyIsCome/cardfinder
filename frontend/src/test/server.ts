@@ -2,7 +2,7 @@ import { http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
 import type { Card, CardtraderOffers } from '../api.ts'
 
-export const API = 'http://localhost:3000/api'
+export const API = '/api'
 
 export const solRing: Card = {
   name: 'Sol Ring',

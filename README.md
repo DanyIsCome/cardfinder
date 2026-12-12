@@ -119,10 +119,34 @@ Fonts). The home page is a full-screen hero that shrinks into the header when a 
 animation uses the browser's View Transitions API, so there is no animation library and no layout
 measuring in JavaScript; browsers without it switch instantly, and `prefers-reduced-motion` disables it.
 
+**One origin for the browser.** The frontend calls relative paths (`/api/...`). In development the
+Vite dev server proxies `/api` to Rails (`server.proxy` in `vite.config.ts`, target `API_PROXY_TARGET`);
+in production nginx does the same. The browser therefore never makes a cross-origin request, and
+`localhost` versus `127.0.0.1` no longer matters.
+
 **Docker.** `docker compose up` builds both images and starts the frontend once the backend
 healthcheck passes. Ports are published on `127.0.0.1` only, so nobody else on the network can spend
-the CardTrader rate limit tied to your token. The images copy the source instead of mounting it, so the setup works wherever the
-repository is cloned. Both services run in development mode: deployment is out of scope.
+the CardTrader rate limit tied to your token. The images copy the source instead of mounting it, so the
+setup works wherever the repository is cloned. This stack runs both services in development mode.
+
+**Production-like stack.** `compose.prod.yaml` builds the frontend into static files served by nginx
+(`frontend/Dockerfile.prod`, `frontend/nginx.conf`), which also forwards `/api` to Rails running with
+`RAILS_ENV=production`. Only nginx is published (http://localhost:8080); Rails is reachable through it
+alone. It needs `SECRET_KEY_BASE` in `.env` (see `env.example`):
+
+```bash
+docker compose -f compose.prod.yaml up --build
+```
+
+It is a production *configuration*, not a deployment: there is no TLS, and the backend reuses the
+development image (it still contains the build tools that `bin/ci` needs).
+
+**CORS.** The Rails app still enables CORS for `FRONTEND_ORIGIN` (`config/initializers/cors.rb`), but
+with the proxy it is no longer needed in development: the page and the API share the Vite origin, so
+the browser applies no CORS check. The production stack does not need it either, for the same reason.
+CORS would only matter again if the API were served from a different origin than the frontend (for
+example `api.example.com` next to `www.example.com`): then `FRONTEND_ORIGIN` would have to list the
+real frontend origin, over HTTPS.
 
 ## Known limitations
 
@@ -143,7 +167,7 @@ repository is cloned. Both services run in development mode: deployment is out o
   pre-warm the CardTrader catalog instead of loading it on first request.
 - A lookup table for CardTrader expansions whose codes differ from Scryfall's, built from
   `card_market_ids` or from name matching.
-- Language, condition and foil filters in the UI, and sorting offers by seller country to account for
+- Condition and foil filters in the UI, and sorting offers by seller country to account for
   shipping costs.
 - Contract tests recorded with VCR against a sandbox token, to catch upstream schema changes that
   hand-written fixtures cannot.

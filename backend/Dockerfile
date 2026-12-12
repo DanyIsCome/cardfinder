@@ -1,4 +1,5 @@
-# Development image: the project is not meant for production deploys.
+# One image for both stacks: compose.yaml runs it in development, compose.prod.yaml
+# with RAILS_ENV=production. It still carries the dev tools (bin/ci needs them).
 # git is needed by bundler-audit to fetch the advisory database (bin/ci).
 FROM ruby:4.0-slim
 RUN apt-get update -qq \

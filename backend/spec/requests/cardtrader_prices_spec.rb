@@ -27,6 +27,19 @@ RSpec.describe "CardTrader prices API" do
       )
     end
 
+    it "filters the offers by language" do
+      get path, params: { language: "en" }
+
+      expect(response).to have_http_status(:ok)
+      expect(response.parsed_body.dig("data", "offers_count")).to eq(2)
+      expect(response.parsed_body.dig("data", "cheapest", "language")).to eq("en")
+    end
+
+    it "rejects a malformed language" do
+      get path, params: { language: "<script>" }
+      expect(response).to have_http_status(:bad_request)
+    end
+
     it "never exposes the token" do
       get path
       expect(response.body).not_to include("server-secret")

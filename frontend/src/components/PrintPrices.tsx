@@ -8,19 +8,27 @@ import { Badge } from '@/components/ui/badge.tsx'
 import { Button } from '@/components/ui/button.tsx'
 import { Card, CardAction, CardContent, CardFooter, CardHeader, CardTitle } from '@/components/ui/card.tsx'
 import { Skeleton } from '@/components/ui/skeleton.tsx'
+import { Toggle } from '@/components/ui/toggle.tsx'
 import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table.tsx'
 
 interface PrintPricesProps {
   print: Print
+  language: string | null
+  onLanguageChange: (language: string | null) => void
+}
+
+interface LanguageFilterProps {
+  language: string | null
+  onLanguageChange: (language: string | null) => void
 }
 
 // Side-by-side comparison for one printing. The two sources are different
 // kinds of price, and the UI says so explicitly.
-export function PrintPrices({ print }: PrintPricesProps) {
+export function PrintPrices({ print, language, onLanguageChange }: PrintPricesProps) {
   return (
     <section aria-label={`Prices for ${print.set_name}`} className="grid gap-4 lg:grid-cols-2">
       <CardmarketPanel print={print} />
-      <CardtraderPanel printId={print.id} />
+      <CardtraderPanel printId={print.id} language={language} onLanguageChange={onLanguageChange} />
     </section>
   )
 }
@@ -71,7 +79,7 @@ function Price({ label, value }: { label: string; value: string }) {
   )
 }
 
-function CardmarketPanel({ print }: PrintPricesProps) {
+function CardmarketPanel({ print }: { print: Print }) {
   const { eur, eur_foil, url } = print.cardmarket
   return (
     <Panel
@@ -91,10 +99,14 @@ function CardmarketPanel({ print }: PrintPricesProps) {
   )
 }
 
-function CardtraderPanel({ printId }: { printId: string }) {
+function CardtraderPanel({ printId, language, onLanguageChange }: LanguageFilterProps & { printId: string }) {
   const { data, error, isPending, refetch, isRefetching } = useQuery({
-    queryKey: ['cardtrader', printId],
-    queryFn: ({ signal }) => fetchCardtraderOffers(printId, signal),
+    queryKey: ['cardtrader', printId, language],
+    queryFn: ({ signal }) => fetchCardtraderOffers(printId, language, signal),
+    // Changing language keeps the current offers on screen until the new ones arrive,
+    // instead of flashing the skeleton. Never across printings: that would show wrong prices.
+    placeholderData: (previous, previousQuery) =>
+      previousQuery?.queryKey[1] === printId ? previous : undefined,
   })
 
   return (
@@ -108,7 +120,7 @@ function CardtraderPanel({ printId }: { printId: string }) {
     >
       {isPending && <OffersSkeleton />}
       {error && <CardtraderError error={error} onRetry={() => refetch()} isRetrying={isRefetching} />}
-      {data && <CardtraderOffersView offers={data} />}
+      {data && <CardtraderOffersView offers={data} language={language} onLanguageChange={onLanguageChange} />}
     </Panel>
   )
 }
@@ -164,9 +176,41 @@ function CardtraderError({ error, onRetry, isRetrying }: CardtraderErrorProps) {
   )
 }
 
-function CardtraderOffersView({ offers }: { offers: CardtraderOffers }) {
+function CardtraderOffersView({ offers, language, onLanguageChange }: LanguageFilterProps & { offers: CardtraderOffers }) {
   const { cheapest, currency } = offers
-  if (!cheapest) return <p className="text-muted-foreground">No offers available right now.</p>
+  if (offers.by_language.length === 0) return <p className="text-muted-foreground">No offers available right now.</p>
+
+  return (
+    <>
+      {/* No "All" button: with no language pressed, every language is shown. */}
+      <div role="group" aria-label="Filter offers by language" className="flex flex-wrap gap-1.5">
+        {offers.by_language.map((row) => (
+          <Toggle
+            key={row.language}
+            variant="outline"
+            size="sm"
+            pressed={row.language === language}
+            onPressedChange={(pressed) => onLanguageChange(pressed ? row.language : null)}
+            className="tabular-nums aria-pressed:border-ink aria-pressed:bg-ink aria-pressed:text-white"
+          >
+            {row.language.toUpperCase()} · {formatCents(row.min_price_cents, currency)}
+          </Toggle>
+        ))}
+      </div>
+
+      {cheapest ? <OfferDetails offers={offers} /> : <p className="text-muted-foreground">No offers in this language for this printing.</p>}
+
+      <p className="text-xs text-muted-foreground">
+        Real listings: {offers.offers_count} offers {language ? `in ${language.toUpperCase()} ` : ''}currently on
+        CardTrader. Refreshed at most every 10 minutes.
+      </p>
+    </>
+  )
+}
+
+function OfferDetails({ offers }: { offers: CardtraderOffers }) {
+  const { cheapest, currency } = offers
+  if (!cheapest) return null
 
   return (
     <>
@@ -201,21 +245,6 @@ function CardtraderOffersView({ offers }: { offers: CardtraderOffers }) {
           ))}
         </TableBody>
       </Table>
-
-      <ul aria-label="Lowest price by language" className="flex flex-wrap gap-1.5">
-        {offers.by_language.map((row) => (
-          <li key={row.language}>
-            <Badge variant="outline" className="tabular-nums">
-              {row.language.toUpperCase()} · {formatCents(row.min_price_cents, currency)}
-            </Badge>
-          </li>
-        ))}
-      </ul>
-
-      <p className="text-xs text-muted-foreground">
-        Real listings: {offers.offers_count} offers currently on CardTrader. Refreshed at most every 10
-        minutes.
-      </p>
     </>
   )
 }

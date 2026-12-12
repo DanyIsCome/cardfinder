@@ -46,7 +46,7 @@ Browser (React) ──► Rails API ──► Scryfall   (cards, printings, Card
 | --- | --- |
 | `GET /api/cards/autocomplete?q=` | Card name suggestions (Scryfall autocomplete) |
 | `GET /api/cards?name=` | A card with all its paper printings and Cardmarket reference prices |
-| `GET /api/prints/:scryfall_id/cardtrader` | CardTrader offers for one printing, summarized |
+| `GET /api/prints/:scryfall_id/cardtrader?language=it` | CardTrader offers for one printing, summarized; `language` is optional |
 
 Errors share one shape, `{ "error": { "code": "...", "message": "..." } }`, so the UI can react to
 specific cases (`cardtrader_not_configured`, `not_on_cardtrader`, `rate_limited`, …).
@@ -61,6 +61,9 @@ of the printing it represents. To find the offers for a printing, the backend:
    map, stopping at the first match,
 3. requests `/marketplace/products?blueprint_id=…` and condenses the listings into minimum prices per
    condition/finish and per language (sellers on vacation and graded copies are excluded).
+   With `language`, the cheapest offer and the condition table cover that language only, while the
+   language list keeps every language. Listings are cached for 10 minutes, so switching language
+   does not call CardTrader again.
 
 ## Architecture decisions
 

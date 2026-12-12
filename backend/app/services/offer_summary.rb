@@ -1,15 +1,18 @@
 # Condenses CardTrader listings into minimum prices per condition/finish and
-# per language. Sellers on vacation and graded copies are left out.
+# per language, optionally for one language only. Sellers on vacation and graded copies are left out.
 module OfferSummary
   CONDITIONS = [ "Mint", "Near Mint", "Slightly Played", "Moderately Played", "Played", "Heavily Played", "Poor" ].freeze
 
-  def self.call(products)
+  # With a language, everything but the language list is limited to it: the
+  # list keeps every language so the user can switch to another one.
+  def self.call(products, language: nil)
     offers = products.reject { |p| p["on_vacation"] || p["graded"] }.filter_map { |p| normalize(p) }
+    selected = language ? offers.select { |o| o[:language] == language } : offers
     {
       currency: offers.first&.fetch(:currency),
-      offers_count: offers.size,
-      cheapest: offers.min_by { |o| o[:price_cents] }&.except(:currency),
-      by_condition: by_condition(offers),
+      offers_count: selected.size,
+      cheapest: selected.min_by { |o| o[:price_cents] }&.except(:currency),
+      by_condition: by_condition(selected),
       by_language: by_language(offers)
     }
   end

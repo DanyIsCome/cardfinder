@@ -16,6 +16,8 @@ export function CardView({ cardName }: CardViewProps) {
     queryFn: ({ signal }) => fetchCard(cardName, signal),
   })
   const [selectedId, setSelectedId] = useState<string | null>(null)
+  // CardTrader language filter; null means every language. Kept across printings.
+  const [language, setLanguage] = useState<string | null>(null)
   const pricesRef = useRef<HTMLDivElement>(null)
 
   // Picking a printing far down the list brings its prices back into view.
@@ -63,7 +65,7 @@ export function CardView({ cardName }: CardViewProps) {
         </header>
 
         <div ref={pricesRef} className="scroll-mt-28">
-          {selected ? <PrintPrices print={selected} /> : <p>No paper printings found.</p>}
+          {selected ? <PrintPrices print={selected} language={language} onLanguageChange={setLanguage} /> : <p>No paper printings found.</p>}
         </div>
 
         <PrintList prints={card.prints} selectedId={selected?.id} onSelect={selectPrint} />

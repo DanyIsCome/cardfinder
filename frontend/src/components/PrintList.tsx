@@ -1,7 +1,9 @@
 import { useState } from 'react'
-import { LayoutGrid, List } from 'lucide-react'
+import type { ReactNode } from 'react'
+import { ArrowDown, ArrowUp, ArrowUpDown, LayoutGrid, List } from 'lucide-react'
 import type { Print } from '../api.ts'
 import { formatEuroString } from '../format.ts'
+import { cheapestPrint, DEFAULT_SORT, nextSort, sortPrints, type PrintSort, type SortKey } from '../printSort.ts'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table.tsx'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group.tsx'
 
@@ -13,10 +15,17 @@ interface PrintListProps {
   onSelect: (printId: string) => void
 }
 
-// Every printing of the card, as a table or as a grid of thumbnails.
+interface SortProps {
+  sort: PrintSort
+  onSort: (key: SortKey) => void
+}
+
+// Every printing of the card, as a table or as a grid of thumbnails, in one shared order.
 export function PrintList({ prints, selectedId, onSelect }: PrintListProps) {
   const [view, setView] = useState<View>('list')
-  const Body = view === 'grid' ? PrintGrid : PrintTable
+  const [sort, setSort] = useState<PrintSort>(DEFAULT_SORT)
+  const sorted = sortPrints(prints, sort)
+  const onSort = (key: SortKey) => setSort((current) => nextSort(current, key))
 
   return (
     <section aria-labelledby="prints-heading">
@@ -41,12 +50,65 @@ export function PrintList({ prints, selectedId, onSelect }: PrintListProps) {
           </ToggleGroupItem>
         </ToggleGroup>
       </div>
-      <Body prints={prints} selectedId={selectedId} onSelect={onSelect} />
+      <CheapestPrinting prints={prints} onSelect={onSelect} />
+      {view === 'grid' ? (
+        <PrintGrid prints={sorted} selectedId={selectedId} onSelect={onSelect} />
+      ) : (
+        <PrintTable prints={sorted} selectedId={selectedId} onSelect={onSelect} sort={sort} onSort={onSort} />
+      )}
     </section>
   )
 }
 
-function PrintTable({ prints, selectedId, onSelect }: PrintListProps) {
+// Cheapest printing by Cardmarket reference price, one click away. Only Scryfall data:
+// CardTrader offers are loaded for the selected printing alone (rate limit).
+function CheapestPrinting({ prints, onSelect }: Pick<PrintListProps, 'prints' | 'onSelect'>) {
+  const cheapest = cheapestPrint(prints)
+  if (!cheapest) return null
+
+  const { print, key } = cheapest
+  const source = key === 'eur' ? 'Cardmarket ref.' : 'Cardmarket foil ref.'
+  return (
+    <button
+      type="button"
+      onClick={() => onSelect(print.id)}
+      className="mb-3 inline-flex flex-wrap items-baseline gap-x-1.5 rounded-lg bg-secondary px-3 py-2 text-left text-sm text-secondary-foreground hover:bg-secondary/70 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+    >
+      <span className="font-medium">Cheapest printing:</span>
+      {/* A real space: the flex gap alone would glue the words in the accessible name. */}{' '}
+      <span>
+        {print.set_name} · <span className="font-semibold tabular-nums">{formatEuroString(print.cardmarket[key])}</span>{' '}
+        <span className="text-muted-foreground">({source})</span>
+      </span>
+    </button>
+  )
+}
+
+interface SortableHeadProps extends SortProps {
+  sortKey: SortKey
+  align?: 'left' | 'right'
+  children: ReactNode
+}
+
+// The header cell carries aria-sort; the button inside makes it operable by keyboard.
+function SortableHead({ sortKey, sort, onSort, align = 'left', children }: SortableHeadProps) {
+  const isActive = sort.key === sortKey
+  const Icon = !isActive ? ArrowUpDown : sort.direction === 'ascending' ? ArrowUp : ArrowDown
+  return (
+    <TableHead aria-sort={isActive ? sort.direction : 'none'} className={`px-3 ${align === 'right' ? 'text-right' : ''}`}>
+      <button
+        type="button"
+        onClick={() => onSort(sortKey)}
+        className={`inline-flex items-center gap-1 rounded-sm hover:text-ink focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none ${align === 'right' ? 'flex-row-reverse' : ''}`}
+      >
+        {children}
+        <Icon aria-hidden="true" className={`size-3.5 ${isActive ? 'text-ink' : 'text-muted-foreground/60'}`} />
+      </button>
+    </TableHead>
+  )
+}
+
+function PrintTable({ prints, selectedId, onSelect, sort, onSort }: PrintListProps & SortProps) {
   return (
     <div className="rounded-xl bg-card ring-1 ring-foreground/10">
       <Table>
@@ -54,9 +116,15 @@ function PrintTable({ prints, selectedId, onSelect }: PrintListProps) {
           <TableRow>
             <TableHead className="px-3">Set</TableHead>
             <TableHead className="px-3">#</TableHead>
-            <TableHead className="px-3">Released</TableHead>
-            <TableHead className="px-3 text-right">Cardmarket ref.</TableHead>
-            <TableHead className="px-3 text-right">Foil ref.</TableHead>
+            <SortableHead sortKey="released" sort={sort} onSort={onSort}>
+              Released
+            </SortableHead>
+            <SortableHead sortKey="eur" sort={sort} onSort={onSort} align="right">
+              Cardmarket ref.
+            </SortableHead>
+            <SortableHead sortKey="eur_foil" sort={sort} onSort={onSort} align="right">
+              Foil ref.
+            </SortableHead>
           </TableRow>
         </TableHeader>
         <TableBody>

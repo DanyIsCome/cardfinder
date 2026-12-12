@@ -122,17 +122,20 @@ input[type="search"]::-webkit-search-cancel-button {
    page scrolls, driven by the scroll position itself (no JS). Transform and shadow only,
    so the bar keeps its height and the content below never jumps. Browsers without
    scroll-driven animations simply get the plain sticky bar. */
+/* md and up only: on mobile the bar does not stick, so it has nothing to animate. */
 @supports (animation-timeline: scroll()) {
-  .card-title-bar {
-    animation: title-bar-stuck linear both;
-    animation-timeline: scroll(root);
-    animation-range: 100px 220px;
-  }
-  .card-title-bar h2 {
-    transform-origin: left center;
-    animation: title-bar-name linear both;
-    animation-timeline: scroll(root);
-    animation-range: 100px 220px;
+  @media (min-width: 48rem) {
+    .card-title-bar {
+      animation: title-bar-stuck linear both;
+      animation-timeline: scroll(root);
+      animation-range: 100px 220px;
+    }
+    .card-title-bar h2 {
+      transform-origin: left center;
+      animation: title-bar-name linear both;
+      animation-timeline: scroll(root);
+      animation-range: 100px 220px;
+    }
   }
 }
 @keyframes title-bar-stuck {

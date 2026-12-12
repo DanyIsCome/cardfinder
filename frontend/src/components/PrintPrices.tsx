@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { ExternalLink, RotateCw } from 'lucide-react'
 import { ApiError, fetchCardtraderOffers, type CardtraderOffers, type Print } from '../api.ts'
-import { formatCents, formatEuroString } from '../format.ts'
+import { formatCents, formatEuroString, pluralize } from '../format.ts'
 import { Alert, AlertDescription } from '@/components/ui/alert.tsx'
 import { Badge } from '@/components/ui/badge.tsx'
 import { Button } from '@/components/ui/button.tsx'
@@ -26,7 +26,7 @@ interface LanguageFilterProps {
 // kinds of price, and the UI says so explicitly.
 export function PrintPrices({ print, language, onLanguageChange }: PrintPricesProps) {
   return (
-    <section aria-label={`Prices for ${print.set_name}`} className="grid gap-4 lg:grid-cols-2">
+    <section aria-label={`Prices for ${print.set_name}`} className="grid gap-4 xl:grid-cols-2">
       <CardmarketPanel print={print} />
       <CardtraderPanel printId={print.id} language={language} onLanguageChange={onLanguageChange} />
     </section>
@@ -52,8 +52,8 @@ function Panel({ title, badge, children, footer, className }: PanelProps) {
           <Badge variant="secondary">{badge}</Badge>
         </CardAction>
       </CardHeader>
-      {/* min-h-0 lets the content scroll inside a fixed-height card instead of stretching it. */}
-      <CardContent className="min-h-0 flex-1 space-y-3 overflow-y-auto">{children}</CardContent>
+      {/* flex-1 pushes the footer (buy link) to the bottom when the panel is taller than its content. */}
+      <CardContent className="flex-1 space-y-3">{children}</CardContent>
       {footer && <CardFooter>{footer}</CardFooter>}
     </Card>
   )
@@ -113,9 +113,12 @@ function CardtraderPanel({ printId, language, onLanguageChange }: LanguageFilter
     <Panel
       title="CardTrader"
       badge="Live offers"
-      // Fixed height: loading, errors and offer lists of any length take the same space,
-      // so switching printing never moves the rest of the page. Long lists scroll inside.
-      className="h-[38rem]"
+      // No fixed height: the panel grows with its offers, so nothing scrolls inside it
+      // (a scroll inside the page scroll is awkward, above all on touch screens).
+      // Side by side (xl), a minimum height keeps short states (loading, errors, few offers)
+      // from making the page jump when switching printing; the grid row also gives both
+      // panels the same height.
+      className="xl:min-h-[34rem]"
       footer={data && <BuyLink href={data.url} label={data.cheapest ? 'Buy on CardTrader' : 'Open on CardTrader'} />}
     >
       {isPending && <OffersSkeleton />}
@@ -201,7 +204,7 @@ function CardtraderOffersView({ offers, language, onLanguageChange }: LanguageFi
       {cheapest ? <OfferDetails offers={offers} /> : <p className="text-muted-foreground">No offers in this language for this printing.</p>}
 
       <p className="text-xs text-muted-foreground">
-        Real listings: {offers.offers_count} offers {language ? `in ${language.toUpperCase()} ` : ''}currently on
+        Real listings: {pluralize(offers.offers_count, 'offer')} {language ? `in ${language.toUpperCase()} ` : ''}currently on
         CardTrader. Refreshed at most every 10 minutes.
       </p>
     </>

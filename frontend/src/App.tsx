@@ -12,7 +12,7 @@ export function App() {
       {cardName && (
         <main className="mx-auto max-w-6xl px-4 py-8">
           {/* key: a new card resets the selected printing. */}
-          <CardView key={cardName} cardName={cardName} />
+          <CardView key={cardName} cardName={cardName} onNavigate={navigate} />
         </main>
       )}
 

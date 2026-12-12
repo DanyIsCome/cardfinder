@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event'
 import { delay, http, HttpResponse } from 'msw'
 import { App } from './App.tsx'
 import { renderWithClient } from './test/render.tsx'
-import { API, server, solRing } from './test/server.ts'
+import { API, cmrOffers, server, solRing } from './test/server.ts'
 
 async function searchSolRing() {
   renderWithClient(<App />)
@@ -64,6 +64,16 @@ describe('App', () => {
     expect(await within(prices).findByText('Slightly Played · IT')).toBeInTheDocument()
   })
 
+  it('says "1 offer" in the singular', async () => {
+    server.use(
+      http.get(`${API}/prints/print-cmr/cardtrader`, () => HttpResponse.json({ data: { ...cmrOffers, offers_count: 1 } })),
+    )
+    await searchSolRing()
+    const prices = await screen.findByRole('region', { name: 'Prices for Commander Legends' })
+
+    expect(await within(prices).findByText(/Real listings: 1 offer currently on CardTrader/)).toBeInTheDocument()
+  })
+
   it('keeps Cardmarket prices visible when the server has no CardTrader token', async () => {
     server.use(
       http.get(`${API}/prints/:id/cardtrader`, () =>
@@ -107,6 +117,43 @@ describe('App', () => {
     expect(screen.getByRole('combobox')).toHaveValue('')
   })
 
+  it('sorts the printings by Cardmarket reference price with accessible headers', async () => {
+    await searchSolRing()
+    await screen.findByRole('heading', { name: 'Sol Ring' })
+    const printings = screen.getByRole('region', { name: /Printings/ })
+    const setNames = () =>
+      within(printings)
+        .getAllByRole('row')
+        .slice(1)
+        .map((row) => within(row).getAllByRole('button')[0].textContent)
+
+    const released = within(printings).getByRole('columnheader', { name: 'Released' })
+    const price = within(printings).getByRole('columnheader', { name: 'Cardmarket ref.' })
+    expect(released).toHaveAttribute('aria-sort', 'descending')
+    expect(price).toHaveAttribute('aria-sort', 'none')
+
+    await userEvent.click(within(price).getByRole('button', { name: 'Cardmarket ref.' }))
+    expect(price).toHaveAttribute('aria-sort', 'ascending')
+    expect(released).toHaveAttribute('aria-sort', 'none')
+    expect(setNames()).toEqual(['Commander Legends', 'Limited Edition Alpha'])
+
+    await userEvent.click(within(price).getByRole('button', { name: 'Cardmarket ref.' }))
+    expect(price).toHaveAttribute('aria-sort', 'descending')
+    expect(setNames()).toEqual(['Limited Edition Alpha', 'Commander Legends'])
+  })
+
+  it('selects the cheapest printing from the summary above the printings', async () => {
+    await searchSolRing()
+    await userEvent.click(await screen.findByRole('button', { name: 'Limited Edition Alpha' }))
+
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Cheapest printing: Commander Legends · €1.20 (Cardmarket ref.)' }),
+    )
+
+    expect(screen.getByRole('region', { name: 'Prices for Commander Legends' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Commander Legends' })).toHaveAttribute('aria-pressed', 'true')
+  })
+
   it('shows the printings as a grid of images and selects one from it', async () => {
     await searchSolRing()
     await screen.findByRole('heading', { name: 'Sol Ring' })
@@ -114,7 +161,7 @@ describe('App', () => {
     await userEvent.click(screen.getByRole('radio', { name: 'Grid' }))
 
     const printings = screen.getByRole('region', { name: /Printings/ })
-    const commanderLegends = within(printings).getByRole('button', { name: /Commander Legends/ })
+    const commanderLegends = within(printings).getByRole('button', { name: /^Commander Legends/ })
     // The thumbnail is decorative (alt=""): the set name names the button.
     expect(commanderLegends.querySelector('img')).toHaveAttribute('src', 'https://cards.scryfall.io/small/sol-ring-cmr.jpg')
     expect(within(printings).queryByRole('table')).not.toBeInTheDocument()
@@ -152,7 +199,7 @@ describe('App', () => {
     expect(await screen.findByRole('heading', { name: 'Sol Ring' })).toBeInTheDocument()
   })
 
-  it('tells the user when a card does not exist', async () => {
+  it('tells the user when a card does not exist, as a neutral state rather than an error', async () => {
     server.use(
       http.get(`${API}/cards`, () => HttpResponse.json({ error: { code: 'not_found', message: 'nope' } }, { status: 404 })),
     )
@@ -160,6 +207,28 @@ describe('App', () => {
 
     await userEvent.type(screen.getByRole('combobox'), 'zzzz{Enter}')
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('No card found for “zzzz”.')
+    const notFound = await screen.findByRole('status')
+    expect(notFound).toHaveTextContent('No card named “zzzz”.')
+    expect(await within(notFound).findByText(/Check the spelling/)).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  it('suggests similar card names and opens one', async () => {
+    server.use(
+      http.get(`${API}/cards`, ({ request }) =>
+        new URL(request.url).searchParams.get('name') === 'Sol Rign'
+          ? HttpResponse.json({ error: { code: 'not_found', message: 'nope' } }, { status: 404 })
+          : HttpResponse.json({ data: solRing }),
+      ),
+    )
+    renderWithClient(<App />)
+    await userEvent.type(screen.getByRole('combobox'), 'Sol Rign{Enter}')
+
+    // "sol rign" matches nothing, so the suggestions come from the first word, "sol".
+    const notFound = await screen.findByRole('status')
+    await userEvent.click(await within(notFound).findByRole('button', { name: 'Sol Ring' }))
+
+    expect(await screen.findByRole('heading', { name: 'Sol Ring' })).toBeInTheDocument()
+    expect(window.location.search).toBe('?card=Sol+Ring')
   })
 })

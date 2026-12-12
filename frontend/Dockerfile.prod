@@ -4,6 +4,9 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci
 COPY . .
+# Empty by default (same-origin /api through nginx). Set only for a split deployment,
+# where the browser calls the API on its own URL (see compose.prod.yaml).
+ARG VITE_API_URL=""
 RUN npm run build
 
 FROM nginx:1.29-alpine

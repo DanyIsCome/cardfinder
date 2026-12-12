@@ -179,6 +179,10 @@ Both are empty by default (`env.example`). Specs cover both modes: no CORS heade
 - **Printings are capped at the first Scryfall page** (175), which only affects basic lands.
 - The Cardmarket link goes to the product or search page provided by Scryfall, not to a specific
   offer.
+- **"Cheapest printing" uses the Cardmarket reference price from Scryfall, not CardTrader offers.**
+  Asking CardTrader for the offers of every printing (Sol Ring has 143) would take well over two
+  minutes at its limit of 1 request per second. So the printing that is cheapest on Cardmarket may not
+  be the cheapest on CardTrader: live CardTrader prices are shown only for the selected printing.
 
 ## With more time
 
@@ -192,4 +196,7 @@ Both are empty by default (`env.example`). Specs cover both modes: no CORS heade
   hand-written fixtures cannot.
 - A Playwright end-to-end test of the main flow in CI, against the stubbed backend.
 - Per-key locking on cache fills, so concurrent requests for the same cold expansion download it once.
-- Per-printing CardTrader minimum prices in the table, loaded progressively within the rate limit.
+- CardTrader minimum prices for every printing, loaded in the background: a job queue fetches the
+  offers expansion by expansion at no more than 1 request per second, stores the cheapest offer per
+  printing in the shared cache, and the table fills them in as they arrive. "Cheapest printing" could
+  then compare live CardTrader prices instead of the Cardmarket reference.

@@ -142,6 +142,32 @@ describe('App', () => {
     expect(setNames()).toEqual(['Limited Edition Alpha', 'Commander Legends'])
   })
 
+  it('shows the printings as cards with a "Sort by" control on narrow screens', async () => {
+    window.innerWidth = 375
+    await searchSolRing()
+    await screen.findByRole('heading', { name: 'Sol Ring' })
+    const printings = screen.getByRole('region', { name: /Printings/ })
+    const setNames = () =>
+      within(printings)
+        .getAllByRole('listitem')
+        .map((item) => within(item).getByRole('button').querySelector('[data-slot=set-name]')?.textContent)
+
+    expect(within(printings).queryByRole('table')).not.toBeInTheDocument()
+    expect(setNames()).toEqual(['Commander Legends', 'Limited Edition Alpha'])
+    const alpha = within(printings).getByRole('button', { name: /^Limited Edition Alpha/ })
+    expect(alpha).toHaveTextContent('1993-08-05')
+    expect(alpha).toHaveTextContent('€1,500.00')
+
+    await userEvent.selectOptions(within(printings).getByLabelText('Sort by'), 'Cardmarket ref.')
+    expect(setNames()).toEqual(['Commander Legends', 'Limited Edition Alpha'])
+
+    await userEvent.click(within(printings).getByRole('button', { name: 'Sort direction: ascending' }))
+    expect(setNames()).toEqual(['Limited Edition Alpha', 'Commander Legends'])
+
+    await userEvent.click(alpha)
+    expect(screen.getByRole('region', { name: 'Prices for Limited Edition Alpha' })).toBeInTheDocument()
+  })
+
   it('selects the cheapest printing from the summary above the printings', async () => {
     await searchSolRing()
     await userEvent.click(await screen.findByRole('button', { name: 'Limited Edition Alpha' }))
@@ -230,5 +256,21 @@ describe('App', () => {
 
     expect(await screen.findByRole('heading', { name: 'Sol Ring' })).toBeInTheDocument()
     expect(window.location.search).toBe('?card=Sol+Ring')
+  })
+
+  it('puts the closest name first, even when autocomplete lists it second', async () => {
+    server.use(
+      http.get(`${API}/cards`, () => HttpResponse.json({ error: { code: 'not_found', message: 'nope' } }, { status: 404 })),
+      // Prefix order, as Scryfall returns it for "sol".
+      http.get(`${API}/cards/autocomplete`, ({ request }) =>
+        HttpResponse.json({ data: new URL(request.url).searchParams.get('q') === 'Sol' ? ['Soliton', 'Sol Ring'] : [] }),
+      ),
+    )
+    renderWithClient(<App />)
+    await userEvent.type(screen.getByRole('combobox'), 'Sol Rnig{Enter}')
+
+    const notFound = await screen.findByRole('status')
+    expect(await within(notFound).findByText(/Did you mean/)).toHaveTextContent('Did you mean: Sol Ring?')
+    expect(within(notFound).getAllByRole('button').map((button) => button.textContent)).toEqual(['Sol Ring', 'Soliton'])
   })
 })

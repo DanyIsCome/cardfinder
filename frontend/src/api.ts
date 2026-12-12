@@ -1,7 +1,11 @@
 // Types and fetchers for the CardFinder Rails API.
 // The browser only talks to our backend: API tokens never reach it.
-// Paths are relative (/api/...): the page and the API share one origin. In development
-// Vite proxies /api to Rails, in production nginx does (see frontend/nginx.conf).
+// By default paths are relative (/api/...): the page and the API share one origin. In
+// development Vite proxies /api to Rails, in production nginx does (see frontend/nginx.conf).
+// VITE_API_URL (build time) is only for a split deployment, e.g. https://be.cardfinder.com:
+// the browser then calls that URL directly, and the backend must allow this origin via
+// FRONTEND_ORIGIN (CORS).
+const API_BASE_URL = import.meta.env.VITE_API_URL ?? ''
 
 export type CardmarketReference = {
   eur: string | null
@@ -56,7 +60,7 @@ export class ApiError extends Error {
 async function getData<T>(path: string, signal?: AbortSignal): Promise<T> {
   let response: Response
   try {
-    response = await fetch(path, { signal, headers: { Accept: 'application/json' } })
+    response = await fetch(`${API_BASE_URL}${path}`, { signal, headers: { Accept: 'application/json' } })
   } catch (error) {
     if (signal?.aborted) throw error
     throw new ApiError(0, 'network_error', 'Cannot reach the CardFinder server.')

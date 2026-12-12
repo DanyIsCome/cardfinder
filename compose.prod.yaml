@@ -23,6 +23,10 @@ services:
     build:
       context: ./frontend
       dockerfile: Dockerfile.prod
+      args:
+        # Empty: the browser calls /api on this nginx (no CORS). Split deployment only:
+        # the API URL, with FRONTEND_ORIGIN set on the backend (see env.example).
+        VITE_API_URL: ${VITE_API_URL:-}
     ports:
       - "127.0.0.1:8080:80"
     depends_on:

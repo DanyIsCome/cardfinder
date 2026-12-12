@@ -141,12 +141,22 @@ docker compose -f compose.prod.yaml up --build
 It is a production *configuration*, not a deployment: there is no TLS, and the backend reuses the
 development image (it still contains the build tools that `bin/ci` needs).
 
-**CORS.** The Rails app still enables CORS for `FRONTEND_ORIGIN` (`config/initializers/cors.rb`), but
-with the proxy it is no longer needed in development: the page and the API share the Vite origin, so
-the browser applies no CORS check. The production stack does not need it either, for the same reason.
-CORS would only matter again if the API were served from a different origin than the frontend (for
-example `api.example.com` next to `www.example.com`): then `FRONTEND_ORIGIN` would have to list the
-real frontend origin, over HTTPS.
+**CORS only for a split deployment.** By default the page and the API share one origin in both
+stacks, so the browser applies no CORS check and the API sends no CORS headers: no other website can
+read the API from a visitor's browser. This stays true even with the backend on its own domain, as
+long as the browser goes through the proxy: only `proxy_pass` in `frontend/nginx.conf` changes.
+
+When the frontend and the API are published on different URLs that the browser calls directly (say
+`https://cardfinder.com` and `https://be.cardfinder.com`), CORS is switched on by configuration, not
+code:
+
+- `FRONTEND_ORIGIN=https://cardfinder.com` on the backend: `rack-cors` then allows exactly these
+  origins (comma-separated), GET only, on `/api/*` only (`config/initializers/cors.rb`);
+- `VITE_API_URL=https://be.cardfinder.com` when building the frontend, so it calls that URL instead
+  of the relative `/api`. It is fixed at build time: changing it means rebuilding the frontend.
+
+Both are empty by default (`env.example`). Specs cover both modes: no CORS headers without
+`FRONTEND_ORIGIN`, and with it only the listed origins on API paths.
 
 ## Known limitations
 

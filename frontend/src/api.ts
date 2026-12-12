@@ -79,5 +79,8 @@ export const fetchAutocomplete = (query: string, signal?: AbortSignal) =>
 export const fetchCard = (name: string, signal?: AbortSignal) =>
   getData<Card>(`/api/cards?name=${encodeURIComponent(name)}`, signal)
 
-export const fetchCardtraderOffers = (printId: string, signal?: AbortSignal) =>
-  getData<CardtraderOffers>(`/api/prints/${encodeURIComponent(printId)}/cardtrader`, signal)
+// language: a CardTrader language code ("en", "it"…), or null for every language.
+export function fetchCardtraderOffers(printId: string, language: string | null, signal?: AbortSignal) {
+  const query = language ? `?language=${encodeURIComponent(language)}` : ''
+  return getData<CardtraderOffers>(`/api/prints/${encodeURIComponent(printId)}/cardtrader${query}`, signal)
+}

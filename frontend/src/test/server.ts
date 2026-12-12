@@ -52,6 +52,14 @@ export const cmrOffers: CardtraderOffers = {
   ],
 }
 
+// The same printing filtered to English: every language stays in the list.
+export const cmrOffersEnglish: CardtraderOffers = {
+  ...cmrOffers,
+  offers_count: 2,
+  cheapest: { price_cents: 110, condition: 'Near Mint', language: 'en', foil: false },
+  by_condition: [{ condition: 'Near Mint', foil: false, min_price_cents: 110, offers: 2 }],
+}
+
 export const handlers = [
   http.get(`${API}/cards/autocomplete`, ({ request }) => {
     const query = new URL(request.url).searchParams.get('q')?.toLowerCase() ?? ''
@@ -59,7 +67,11 @@ export const handlers = [
     return HttpResponse.json({ data: names })
   }),
   http.get(`${API}/cards`, () => HttpResponse.json({ data: solRing })),
-  http.get(`${API}/prints/print-cmr/cardtrader`, () => HttpResponse.json({ data: cmrOffers })),
+  http.get(`${API}/prints/print-cmr/cardtrader`, ({ request }) =>
+    HttpResponse.json({
+      data: new URL(request.url).searchParams.get('language') === 'en' ? cmrOffersEnglish : cmrOffers,
+    }),
+  ),
   http.get(`${API}/prints/print-lea/cardtrader`, () =>
     HttpResponse.json({ error: { code: 'not_on_cardtrader', message: 'Not found' } }, { status: 404 }),
   ),

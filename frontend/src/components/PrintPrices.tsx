@@ -52,8 +52,8 @@ function Panel({ title, badge, children, footer, className }: PanelProps) {
           <Badge variant="secondary">{badge}</Badge>
         </CardAction>
       </CardHeader>
-      {/* min-h-0 lets the content scroll inside a fixed-height card instead of stretching it. */}
-      <CardContent className="min-h-0 flex-1 space-y-3 overflow-y-auto">{children}</CardContent>
+      {/* flex-1 pushes the footer (buy link) to the bottom when the panel is taller than its content. */}
+      <CardContent className="flex-1 space-y-3">{children}</CardContent>
       {footer && <CardFooter>{footer}</CardFooter>}
     </Card>
   )
@@ -113,9 +113,12 @@ function CardtraderPanel({ printId, language, onLanguageChange }: LanguageFilter
     <Panel
       title="CardTrader"
       badge="Live offers"
-      // Fixed height: loading, errors and offer lists of any length take the same space,
-      // so switching printing never moves the rest of the page. Long lists scroll inside.
-      className="h-[38rem]"
+      // No fixed height: the panel grows with its offers, so nothing scrolls inside it
+      // (a scroll inside the page scroll is awkward, above all on touch screens).
+      // Side by side (xl), a minimum height keeps short states (loading, errors, few offers)
+      // from making the page jump when switching printing; the grid row also gives both
+      // panels the same height.
+      className="xl:min-h-[34rem]"
       footer={data && <BuyLink href={data.url} label={data.cheapest ? 'Buy on CardTrader' : 'Open on CardTrader'} />}
     >
       {isPending && <OffersSkeleton />}

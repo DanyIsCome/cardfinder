@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event'
 import { delay, http, HttpResponse } from 'msw'
 import { App } from './App.tsx'
 import { renderWithClient } from './test/render.tsx'
-import { API, server, solRing } from './test/server.ts'
+import { API, cmrOffers, server, solRing } from './test/server.ts'
 
 async function searchSolRing() {
   renderWithClient(<App />)
@@ -62,6 +62,16 @@ describe('App', () => {
     await userEvent.click(english)
     expect(english).toHaveAttribute('aria-pressed', 'false')
     expect(await within(prices).findByText('Slightly Played · IT')).toBeInTheDocument()
+  })
+
+  it('says "1 offer" in the singular', async () => {
+    server.use(
+      http.get(`${API}/prints/print-cmr/cardtrader`, () => HttpResponse.json({ data: { ...cmrOffers, offers_count: 1 } })),
+    )
+    await searchSolRing()
+    const prices = await screen.findByRole('region', { name: 'Prices for Commander Legends' })
+
+    expect(await within(prices).findByText(/Real listings: 1 offer currently on CardTrader/)).toBeInTheDocument()
   })
 
   it('keeps Cardmarket prices visible when the server has no CardTrader token', async () => {

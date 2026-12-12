@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { ExternalLink, RotateCw } from 'lucide-react'
 import { ApiError, fetchCardtraderOffers, type CardtraderOffers, type Print } from '../api.ts'
-import { formatCents, formatEuroString } from '../format.ts'
+import { formatCents, formatEuroString, pluralize } from '../format.ts'
 import { Alert, AlertDescription } from '@/components/ui/alert.tsx'
 import { Badge } from '@/components/ui/badge.tsx'
 import { Button } from '@/components/ui/button.tsx'
@@ -204,7 +204,7 @@ function CardtraderOffersView({ offers, language, onLanguageChange }: LanguageFi
       {cheapest ? <OfferDetails offers={offers} /> : <p className="text-muted-foreground">No offers in this language for this printing.</p>}
 
       <p className="text-xs text-muted-foreground">
-        Real listings: {offers.offers_count} offers {language ? `in ${language.toUpperCase()} ` : ''}currently on
+        Real listings: {pluralize(offers.offers_count, 'offer')} {language ? `in ${language.toUpperCase()} ` : ''}currently on
         CardTrader. Refreshed at most every 10 minutes.
       </p>
     </>

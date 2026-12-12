@@ -1,0 +1,30 @@
+# Production-like stack: nginx serves the frontend build and forwards /api to Rails
+# running with RAILS_ENV=production. Only nginx is published: Rails is reachable through it alone.
+#   docker compose -f compose.prod.yaml up --build   ->   http://localhost:8080
+# Own project name, so it can run next to the development stack without replacing it.
+name: cardfinder-prod
+services:
+  backend:
+    build: ./backend
+    env_file:
+      # CARDTRADER_API_TOKEN and SECRET_KEY_BASE (see env.example).
+      - path: .env
+        required: false
+    environment:
+      RAILS_ENV: production
+      # Rails refuses to boot in production without it: fail early with a clear message.
+      SECRET_KEY_BASE: ${SECRET_KEY_BASE:?Set SECRET_KEY_BASE in .env, see env.example}
+    healthcheck:
+      test: ["CMD", "ruby", "-rnet/http", "-e", "exit Net::HTTP.get_response(URI('http://localhost:3000/up')).is_a?(Net::HTTPSuccess)"]
+      interval: 5s
+      retries: 20
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile.prod
+    ports:
+      - "127.0.0.1:8080:80"
+    depends_on:
+      backend:
+        condition: service_healthy

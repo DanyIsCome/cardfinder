@@ -20,8 +20,8 @@ services:
     ports:
       - "127.0.0.1:5173:5173"
     environment:
-      # Read by the browser, so it must be the backend URL as seen from the host.
-      VITE_API_URL: http://localhost:3000
+      # Where the Vite dev server proxies /api: read by Vite, not by the browser.
+      API_PROXY_TARGET: http://backend:3000
     depends_on:
       backend:
         condition: service_healthy

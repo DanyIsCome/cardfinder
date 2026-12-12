@@ -1,7 +1,7 @@
 // Types and fetchers for the CardFinder Rails API.
 // The browser only talks to our backend: API tokens never reach it.
-
-const API_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:3000'
+// Paths are relative (/api/...): the page and the API share one origin. In development
+// Vite proxies /api to Rails, in production nginx does (see frontend/nginx.conf).
 
 export type CardmarketReference = {
   eur: string | null
@@ -56,7 +56,7 @@ export class ApiError extends Error {
 async function getData<T>(path: string, signal?: AbortSignal): Promise<T> {
   let response: Response
   try {
-    response = await fetch(`${API_URL}${path}`, { signal, headers: { Accept: 'application/json' } })
+    response = await fetch(path, { signal, headers: { Accept: 'application/json' } })
   } catch (error) {
     if (signal?.aborted) throw error
     throw new ApiError(0, 'network_error', 'Cannot reach the CardFinder server.')

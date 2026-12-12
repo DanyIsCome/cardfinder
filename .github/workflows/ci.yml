@@ -56,6 +56,9 @@ jobs:
       - run: docker compose up --build --detach --wait
       - run: curl --fail --silent --show-error http://localhost:3000/up
       - run: curl --fail --silent --show-error --output /dev/null http://localhost:5173
+      # The Vite proxy forwards /api to Rails: an invalid id gets Rails' JSON error, not the app's
+      # HTML. This request is rejected before any upstream call, so no external API is contacted.
+      - run: curl --silent --show-error http://localhost:5173/api/prints/not-a-uuid/cardtrader | grep '"error"'
       - if: failure()
         run: docker compose logs
       - if: always()

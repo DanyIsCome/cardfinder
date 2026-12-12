@@ -9,12 +9,19 @@ RSpec.describe Throttle do
     expect(elapsed).to be >= 0.1
   end
 
-  it "spaces calls coming from concurrent threads" do
+  # The clock is frozen and sleep is recorded instead of slept: the test checks the slots each
+  # thread reserves, not when the OS wakes it up (a late wake-up made the old version flaky).
+  it "gives concurrent threads consecutive slots" do
     throttle = described_class.new(0.05)
-    times = Queue.new
-    Array.new(4) { Thread.new { throttle.wait; times << Process.clock_gettime(Process::CLOCK_MONOTONIC) } }.each(&:join)
-    stamps = Array.new(4) { times.pop }.sort
-    expect(stamps.each_cons(2).map { |a, b| b - a }).to all(be >= 0.045)
+    allow(Process).to receive(:clock_gettime).and_return(100.0)
+    delays = Queue.new
+    allow(throttle).to receive(:sleep) { |seconds| delays << seconds }
+
+    Array.new(4) { Thread.new { throttle.wait } }.each(&:join)
+
+    # The first thread goes at once (no sleep), the others wait one interval more each.
+    recorded = Array.new(delays.size) { delays.pop }.sort
+    expect(recorded).to match([ be_within(1e-9).of(0.05), be_within(1e-9).of(0.10), be_within(1e-9).of(0.15) ])
   end
 
   it "refuses callers that would wait longer than max_wait" do

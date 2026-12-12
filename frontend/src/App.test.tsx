@@ -257,4 +257,20 @@ describe('App', () => {
     expect(await screen.findByRole('heading', { name: 'Sol Ring' })).toBeInTheDocument()
     expect(window.location.search).toBe('?card=Sol+Ring')
   })
+
+  it('puts the closest name first, even when autocomplete lists it second', async () => {
+    server.use(
+      http.get(`${API}/cards`, () => HttpResponse.json({ error: { code: 'not_found', message: 'nope' } }, { status: 404 })),
+      // Prefix order, as Scryfall returns it for "sol".
+      http.get(`${API}/cards/autocomplete`, ({ request }) =>
+        HttpResponse.json({ data: new URL(request.url).searchParams.get('q') === 'Sol' ? ['Soliton', 'Sol Ring'] : [] }),
+      ),
+    )
+    renderWithClient(<App />)
+    await userEvent.type(screen.getByRole('combobox'), 'Sol Rnig{Enter}')
+
+    const notFound = await screen.findByRole('status')
+    expect(await within(notFound).findByText(/Did you mean/)).toHaveTextContent('Did you mean: Sol Ring?')
+    expect(within(notFound).getAllByRole('button').map((button) => button.textContent)).toEqual(['Sol Ring', 'Soliton'])
+  })
 })

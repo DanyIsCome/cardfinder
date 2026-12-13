@@ -2,7 +2,7 @@ import { useState } from 'react'
 import type { ReactNode } from 'react'
 import { ArrowDown, ArrowUp, ArrowUpDown, LayoutGrid, List } from 'lucide-react'
 import type { Print } from '../api.ts'
-import { formatEuroString } from '../format.ts'
+import { formatCents, formatEuroString } from '../format.ts'
 import {
   DEFAULT_SORT,
   isLowestPrice,
@@ -14,6 +14,7 @@ import {
   type PrintSort,
   type SortKey,
 } from '../printSort.ts'
+import { useCardtraderPrices, type CardtraderColumn } from '../useCardtraderPrices.ts'
 import { useMediaQuery } from '../useMediaQuery.ts'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table.tsx'
 import { Badge } from '@/components/ui/badge.tsx'
@@ -28,7 +29,7 @@ const TABLE_MIN_WIDTH = '(min-width: 64rem)'
 const SORT_LABELS: Record<SortKey, string> = {
   released: 'Released',
   eur: 'Cardmarket ref.',
-  eur_foil: 'Foil ref.',
+  cardtrader: 'CardTrader',
 }
 
 interface PrintListProps {
@@ -37,9 +38,14 @@ interface PrintListProps {
   onSelect: (printId: string) => void
 }
 
-// The rows only need the lowest prices, computed once for the whole list.
+// Prices shared by every row: the lowest of each column and the CardTrader column itself.
 interface RowsProps extends PrintListProps {
+  prices: RowPrices
+}
+
+interface RowPrices {
   lowest: LowestPrices
+  cardtrader: CardtraderColumn
 }
 
 interface SortProps {
@@ -51,8 +57,10 @@ interface SortProps {
 export function PrintList({ prints, selectedId, onSelect }: PrintListProps) {
   const [view, setView] = useState<View>('list')
   const [sort, setSort] = useState<PrintSort>(DEFAULT_SORT)
-  const sorted = sortPrints(prints, sort)
-  const lowest = lowestPrices(prints)
+  const cardtrader = useCardtraderPrices(prints)
+  const sorted = sortPrints(prints, sort, cardtrader.cents)
+  // CardTrader joins the minimum only once every printing is loaded.
+  const prices = { lowest: lowestPrices(prints, cardtrader.isComplete ? cardtrader.cents : {}), cardtrader }
   const onSort = (key: SortKey) => setSort((current) => nextSort(current, key))
   const isWide = useMediaQuery(TABLE_MIN_WIDTH)
   const isTable = view === 'list' && isWide
@@ -82,11 +90,12 @@ export function PrintList({ prints, selectedId, onSelect }: PrintListProps) {
       </div>
       {/* The table sorts from its headers; the cards and the grid need a control of their own. */}
       {!isTable && <SortControl sort={sort} onSort={onSort} />}
+      <CardtraderStatus column={cardtrader} total={prints.length} />
       {isTable && (
-        <PrintTable prints={sorted} lowest={lowest} selectedId={selectedId} onSelect={onSelect} sort={sort} onSort={onSort} />
+        <PrintTable prints={sorted} prices={prices} selectedId={selectedId} onSelect={onSelect} sort={sort} onSort={onSort} />
       )}
-      {view === 'list' && !isTable && <PrintCards prints={sorted} lowest={lowest} selectedId={selectedId} onSelect={onSelect} />}
-      {view === 'grid' && <PrintGrid prints={sorted} lowest={lowest} selectedId={selectedId} onSelect={onSelect} />}
+      {view === 'list' && !isTable && <PrintCards prints={sorted} prices={prices} selectedId={selectedId} onSelect={onSelect} />}
+      {view === 'grid' && <PrintGrid prints={sorted} prices={prices} selectedId={selectedId} onSelect={onSelect} />}
     </section>
   )
 }
@@ -96,12 +105,31 @@ function LowestPill({ label = 'Lowest' }: { label?: string }) {
   return <Badge className="h-4 px-1.5 text-[0.625rem]">{label}</Badge>
 }
 
-// A Cardmarket price with its pill when it is the lowest of its column.
-function Price({ print, priceKey, lowest }: { print: Print; priceKey: PriceKey; lowest: LowestPrices }) {
+// Progress of the CardTrader column, or why it stays empty. Hidden once every price is in.
+function CardtraderStatus({ column, total }: { column: CardtraderColumn; total: number }) {
+  if (column.isComplete && !column.error) return null
+  return (
+    <p role="status" className="mb-2 text-xs text-muted-foreground">
+      {column.error
+        ? column.error.message
+        : `Loading CardTrader prices: ${column.loaded} of ${total} printings (CardTrader allows one request per second).`}
+    </p>
+  )
+}
+
+function formatPrice(print: Print, key: PriceKey, cardtrader: CardtraderColumn): string {
+  if (key === 'eur') return formatEuroString(print.cardmarket.eur) ?? '—'
+  const cents = cardtrader.cents[print.id]
+  if (cents === undefined) return cardtrader.error ? '—' : '…'
+  return cents === null ? '—' : formatCents(cents, cardtrader.currency)
+}
+
+// A price with its pill when it is the lowest of its column.
+function Price({ print, priceKey, prices }: { print: Print; priceKey: PriceKey; prices: RowPrices }) {
   return (
     <span className="inline-flex items-baseline gap-1.5">
-      {isLowestPrice(print, priceKey, lowest) && <LowestPill />}
-      <span>{formatEuroString(print.cardmarket[priceKey]) ?? '—'}</span>
+      {isLowestPrice(print, priceKey, prices.lowest, prices.cardtrader.cents) && <LowestPill />}
+      <span>{formatPrice(print, priceKey, prices.cardtrader)}</span>
     </span>
   )
 }
@@ -163,7 +191,7 @@ function SortableHead({ sortKey, sort, onSort, align = 'left', children }: Sorta
   )
 }
 
-function PrintTable({ prints, lowest, selectedId, onSelect, sort, onSort }: RowsProps & SortProps) {
+function PrintTable({ prints, prices, selectedId, onSelect, sort, onSort }: RowsProps & SortProps) {
   return (
     <div className="rounded-xl bg-card ring-1 ring-foreground/10">
       <Table>
@@ -177,8 +205,8 @@ function PrintTable({ prints, lowest, selectedId, onSelect, sort, onSort }: Rows
             <SortableHead sortKey="eur" sort={sort} onSort={onSort} align="right">
               Cardmarket ref.
             </SortableHead>
-            <SortableHead sortKey="eur_foil" sort={sort} onSort={onSort} align="right">
-              Foil ref.
+            <SortableHead sortKey="cardtrader" sort={sort} onSort={onSort} align="right">
+              CardTrader
             </SortableHead>
           </TableRow>
         </TableHeader>
@@ -206,10 +234,10 @@ function PrintTable({ prints, lowest, selectedId, onSelect, sort, onSort }: Rows
                 <TableCell className="px-3 text-muted-foreground">{print.collector_number}</TableCell>
                 <TableCell className="px-3 text-muted-foreground">{print.released_at}</TableCell>
                 <TableCell className="px-3 text-right tabular-nums">
-                  <Price print={print} priceKey="eur" lowest={lowest} />
+                  <Price print={print} priceKey="eur" prices={prices} />
                 </TableCell>
                 <TableCell className="px-3 text-right tabular-nums">
-                  <Price print={print} priceKey="eur_foil" lowest={lowest} />
+                  <Price print={print} priceKey="cardtrader" prices={prices} />
                 </TableCell>
               </TableRow>
             )
@@ -221,7 +249,7 @@ function PrintTable({ prints, lowest, selectedId, onSelect, sort, onSort }: Rows
 }
 
 // Narrow screens: one card per printing, set on the first line, date and prices on the second.
-function PrintCards({ prints, lowest, selectedId, onSelect }: RowsProps) {
+function PrintCards({ prints, prices, selectedId, onSelect }: RowsProps) {
   return (
     <ul className="divide-y divide-foreground/10 overflow-hidden rounded-xl bg-card ring-1 ring-foreground/10">
       {prints.map((print) => (
@@ -245,11 +273,11 @@ function PrintCards({ prints, lowest, selectedId, onSelect }: RowsProps) {
               <span className="tabular-nums">
                 Cardmarket{' '}
                 <span className="font-medium text-foreground">
-                  <Price print={print} priceKey="eur" lowest={lowest} />
+                  <Price print={print} priceKey="eur" prices={prices} />
                 </span>
-                {' · '}Foil{' '}
+                {' · '}CardTrader{' '}
                 <span className="font-medium text-foreground">
-                  <Price print={print} priceKey="eur_foil" lowest={lowest} />
+                  <Price print={print} priceKey="cardtrader" prices={prices} />
                 </span>
               </span>
             </span>
@@ -260,7 +288,7 @@ function PrintCards({ prints, lowest, selectedId, onSelect }: RowsProps) {
   )
 }
 
-function PrintGrid({ prints, lowest, selectedId, onSelect }: RowsProps) {
+function PrintGrid({ prints, prices, selectedId, onSelect }: RowsProps) {
   return (
     <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">
       {prints.map((print) => {
@@ -268,8 +296,8 @@ function PrintGrid({ prints, lowest, selectedId, onSelect }: RowsProps) {
         const price = formatEuroString(print.cardmarket.eur) ?? formatEuroString(print.cardmarket.eur_foil)
         // One price per thumbnail, so the pills say which column they belong to.
         const pills = [
-          isLowestPrice(print, 'eur', lowest) && 'Lowest',
-          isLowestPrice(print, 'eur_foil', lowest) && 'Lowest foil',
+          isLowestPrice(print, 'eur', prices.lowest, prices.cardtrader.cents) && 'Lowest Cardmarket',
+          isLowestPrice(print, 'cardtrader', prices.lowest, prices.cardtrader.cents) && 'Lowest CardTrader',
         ].filter(Boolean)
         return (
           <li key={print.id}>

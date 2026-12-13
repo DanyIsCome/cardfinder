@@ -5,10 +5,14 @@ const MAX_RETRIES = 2
 // Errors that retrying cannot fix, even though they are 5xx.
 const PERMANENT_ERROR_CODES = new Set(['cardtrader_not_configured', 'upstream_unauthorized'])
 
+export function isPermanentError(error: unknown): error is ApiError {
+  return error instanceof ApiError && PERMANENT_ERROR_CODES.has(error.code)
+}
+
 export function shouldRetry(failureCount: number, error: Error): boolean {
   if (failureCount >= MAX_RETRIES) return false
+  if (isPermanentError(error)) return false
   if (!(error instanceof ApiError)) return true
-  if (PERMANENT_ERROR_CODES.has(error.code)) return false
   // Retry network failures and server errors; 4xx (bad input, not found) are final.
   return error.status === 0 || error.status >= 500
 }

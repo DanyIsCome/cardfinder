@@ -25,6 +25,8 @@ const prints = [
   print('twin', '1990-01-01', '2.50'),
 ]
 const ids = (list: Print[]) => list.map((p) => p.id)
+// CardTrader cents per printing: 'mid' has no offers, 'twin' is still loading.
+const cardtrader = { new: 300, mid: null, old: 120, twin: undefined }
 
 describe('sortPrints', () => {
   it('sorts by Cardmarket reference price, cheapest first, numerically', () => {
@@ -33,7 +35,11 @@ describe('sortPrints', () => {
 
   it('keeps printings without a price at the bottom in both directions', () => {
     expect(ids(sortPrints(prints, { key: 'eur', direction: 'descending' }))).toEqual(['old', 'mid', 'twin', 'new'])
-    expect(ids(sortPrints(prints, { key: 'eur_foil', direction: 'ascending' }))).toEqual(['old', 'new', 'mid', 'twin'])
+  })
+
+  it('sorts by the cheapest CardTrader offer, with missing and loading prices last', () => {
+    expect(ids(sortPrints(prints, { key: 'cardtrader', direction: 'ascending' }, cardtrader))).toEqual(['old', 'new', 'mid', 'twin'])
+    expect(ids(sortPrints(prints, { key: 'cardtrader', direction: 'descending' }, cardtrader))).toEqual(['new', 'old', 'mid', 'twin'])
   })
 
   it('sorts by release date and keeps the Scryfall order for ties', () => {
@@ -58,23 +64,24 @@ describe('nextSort', () => {
 
 describe('lowestPrices', () => {
   it('finds the lowest price of each column, numerically', () => {
-    expect(lowestPrices(prints)).toEqual({ eur: 2.5, eur_foil: 1 })
+    expect(lowestPrices(prints, cardtrader)).toEqual({ eur: 2.5, cardtrader: 120 })
   })
 
   it('returns null for a column without prices', () => {
-    expect(lowestPrices([print('a', '2024-01-01', null)])).toEqual({ eur: null, eur_foil: null })
+    expect(lowestPrices([print('a', '2024-01-01', null)])).toEqual({ eur: null, cardtrader: null })
   })
 })
 
 describe('isLowestPrice', () => {
-  const lowest = lowestPrices(prints)
+  const lowest = lowestPrices(prints, cardtrader)
+  const lowestIds = (key: 'eur' | 'cardtrader') => ids(prints.filter((p) => isLowestPrice(p, key, lowest, cardtrader)))
 
   it('marks every printing that ties for the lowest price', () => {
-    expect(prints.filter((p) => isLowestPrice(p, 'eur', lowest)).map((p) => p.id)).toEqual(['mid', 'twin'])
-    expect(prints.filter((p) => isLowestPrice(p, 'eur_foil', lowest)).map((p) => p.id)).toEqual(['old'])
+    expect(lowestIds('eur')).toEqual(['mid', 'twin'])
+    expect(lowestIds('cardtrader')).toEqual(['old'])
   })
 
   it('never marks a printing without a price', () => {
-    expect(isLowestPrice(print('a', '2024-01-01', null), 'eur', { eur: null, eur_foil: null })).toBe(false)
+    expect(isLowestPrice(print('a', '2024-01-01', null), 'eur', { eur: null, cardtrader: null }, {})).toBe(false)
   })
 })

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { act, screen, within } from '@testing-library/react'
+import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { delay, http, HttpResponse } from 'msw'
 import { App } from './App.tsx'
@@ -183,13 +183,30 @@ describe('App', () => {
     expect(screen.getByRole('region', { name: 'Prices for Limited Edition Alpha' })).toBeInTheDocument()
   })
 
-  it('marks the lowest price of each Cardmarket column with a pill', async () => {
+  it('fills a CardTrader column one printing at a time and marks the lowest price of each column', async () => {
     await searchSolRing()
     const table = await screen.findByRole('table')
+    expect(screen.getByText(/Loading CardTrader prices: \d of 2 printings/)).toBeInTheDocument()
 
-    const lowest = within(table).getAllByText('Lowest')
-    expect(lowest.map((pill) => pill.closest('td')?.textContent)).toEqual(['Lowest€1.20', 'Lowest€4.50'])
-    expect(within(table).getByText('€1,500.00').closest('td')).not.toHaveTextContent('Lowest')
+    // Commander Legends: Cardmarket €1.20 and CardTrader €0.95. Alpha is not on CardTrader.
+    await waitFor(() => expect(within(table).getAllByText('Lowest')).toHaveLength(2))
+    const cells = within(table).getAllByText('Lowest').map((pill) => pill.closest('td')?.textContent)
+    expect(cells).toEqual(['Lowest€1.20', 'Lowest€0.95'])
+    const alpha = within(table).getByText('€1,500.00').closest('tr')
+    expect(alpha).not.toHaveTextContent('Lowest')
+    expect(alpha).toHaveTextContent('—')
+    expect(screen.queryByText(/Loading CardTrader prices/)).not.toBeInTheDocument()
+  })
+
+  it('explains an empty CardTrader column when the server has no token', async () => {
+    server.use(
+      http.get(`${API}/prints/:id/cardtrader`, () =>
+        HttpResponse.json({ error: { code: 'cardtrader_not_configured', message: 'CardTrader prices are disabled.' } }, { status: 503 }),
+      ),
+    )
+    await searchSolRing()
+
+    expect(await screen.findByText('CardTrader prices are disabled.', { selector: 'p[role=status]' })).toBeInTheDocument()
   })
 
   it('shows the printings as a grid of images and selects one from it', async () => {

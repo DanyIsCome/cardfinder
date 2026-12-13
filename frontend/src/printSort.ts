@@ -38,12 +38,20 @@ export function nextSort(current: PrintSort, key: SortKey): PrintSort {
   return { key, direction: key === 'released' ? 'descending' : 'ascending' }
 }
 
-// Cheapest printing by Cardmarket reference price: non-foil first, foil only when no
-// printing has a non-foil price (foil-only promos).
-export function cheapestPrint(prints: readonly Print[]): { print: Print; key: 'eur' | 'eur_foil' } | null {
-  for (const key of ['eur', 'eur_foil'] as const) {
-    const [first] = sortPrints(prints, { key, direction: 'ascending' })
-    if (first?.cardmarket[key] != null) return { print: first, key }
+export type PriceKey = Exclude<SortKey, 'released'>
+export type LowestPrices = Record<PriceKey, number | null>
+
+// Lowest Cardmarket reference price of each column (null when no printing has one).
+export function lowestPrices(prints: readonly Print[]): LowestPrices {
+  const lowest = (key: PriceKey) => {
+    const prices = prints.flatMap((print) => (print.cardmarket[key] === null ? [] : [Number(print.cardmarket[key])]))
+    return prices.length ? Math.min(...prices) : null
   }
-  return null
+  return { eur: lowest('eur'), eur_foil: lowest('eur_foil') }
+}
+
+// Ties all count as lowest: two printings at the same price are equally cheap.
+export function isLowestPrice(print: Print, key: PriceKey, lowest: LowestPrices): boolean {
+  const price = print.cardmarket[key]
+  return price !== null && Number(price) === lowest[key]
 }

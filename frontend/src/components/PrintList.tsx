@@ -28,7 +28,7 @@ const TABLE_MIN_WIDTH = '(min-width: 64rem)'
 
 const SORT_LABELS: Record<SortKey, string> = {
   released: 'Released',
-  eur: 'Cardmarket ref.',
+  eur: 'Cardmarket',
   cardtrader: 'CardTrader',
 }
 
@@ -203,7 +203,7 @@ function PrintTable({ prints, prices, selectedId, onSelect, sort, onSort }: Rows
               Released
             </SortableHead>
             <SortableHead sortKey="eur" sort={sort} onSort={onSort} align="right">
-              Cardmarket ref.
+              Cardmarket
             </SortableHead>
             <SortableHead sortKey="cardtrader" sort={sort} onSort={onSort} align="right">
               CardTrader

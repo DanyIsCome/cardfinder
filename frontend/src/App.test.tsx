@@ -143,16 +143,16 @@ describe('App', () => {
         .map((row) => within(row).getAllByRole('button')[0].textContent)
 
     const released = within(printings).getByRole('columnheader', { name: 'Released' })
-    const price = within(printings).getByRole('columnheader', { name: 'Cardmarket ref.' })
+    const price = within(printings).getByRole('columnheader', { name: 'Cardmarket' })
     expect(released).toHaveAttribute('aria-sort', 'descending')
     expect(price).toHaveAttribute('aria-sort', 'none')
 
-    await userEvent.click(within(price).getByRole('button', { name: 'Cardmarket ref.' }))
+    await userEvent.click(within(price).getByRole('button', { name: 'Cardmarket' }))
     expect(price).toHaveAttribute('aria-sort', 'ascending')
     expect(released).toHaveAttribute('aria-sort', 'none')
     expect(setNames()).toEqual(['Commander Legends', 'Limited Edition Alpha'])
 
-    await userEvent.click(within(price).getByRole('button', { name: 'Cardmarket ref.' }))
+    await userEvent.click(within(price).getByRole('button', { name: 'Cardmarket' }))
     expect(price).toHaveAttribute('aria-sort', 'descending')
     expect(setNames()).toEqual(['Limited Edition Alpha', 'Commander Legends'])
   })
@@ -173,7 +173,7 @@ describe('App', () => {
     expect(alpha).toHaveTextContent('1993-08-05')
     expect(alpha).toHaveTextContent('€1,500.00')
 
-    await userEvent.selectOptions(within(printings).getByLabelText('Sort by'), 'Cardmarket ref.')
+    await userEvent.selectOptions(within(printings).getByLabelText('Sort by'), 'Cardmarket')
     expect(setNames()).toEqual(['Commander Legends', 'Limited Edition Alpha'])
 
     await userEvent.click(within(printings).getByRole('button', { name: 'Sort direction: ascending' }))

@@ -3,9 +3,20 @@ import type { ReactNode } from 'react'
 import { ArrowDown, ArrowUp, ArrowUpDown, LayoutGrid, List } from 'lucide-react'
 import type { Print } from '../api.ts'
 import { formatEuroString } from '../format.ts'
-import { cheapestPrint, DEFAULT_SORT, nextSort, sortPrints, type PrintSort, type SortKey } from '../printSort.ts'
+import {
+  DEFAULT_SORT,
+  isLowestPrice,
+  lowestPrices,
+  nextSort,
+  sortPrints,
+  type LowestPrices,
+  type PriceKey,
+  type PrintSort,
+  type SortKey,
+} from '../printSort.ts'
 import { useMediaQuery } from '../useMediaQuery.ts'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table.tsx'
+import { Badge } from '@/components/ui/badge.tsx'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group.tsx'
 
 type View = 'list' | 'grid'
@@ -26,6 +37,11 @@ interface PrintListProps {
   onSelect: (printId: string) => void
 }
 
+// The rows only need the lowest prices, computed once for the whole list.
+interface RowsProps extends PrintListProps {
+  lowest: LowestPrices
+}
+
 interface SortProps {
   sort: PrintSort
   onSort: (key: SortKey) => void
@@ -36,6 +52,7 @@ export function PrintList({ prints, selectedId, onSelect }: PrintListProps) {
   const [view, setView] = useState<View>('list')
   const [sort, setSort] = useState<PrintSort>(DEFAULT_SORT)
   const sorted = sortPrints(prints, sort)
+  const lowest = lowestPrices(prints)
   const onSort = (key: SortKey) => setSort((current) => nextSort(current, key))
   const isWide = useMediaQuery(TABLE_MIN_WIDTH)
   const isTable = view === 'list' && isWide
@@ -63,37 +80,29 @@ export function PrintList({ prints, selectedId, onSelect }: PrintListProps) {
           </ToggleGroupItem>
         </ToggleGroup>
       </div>
-      <CheapestPrinting prints={prints} onSelect={onSelect} />
       {/* The table sorts from its headers; the cards and the grid need a control of their own. */}
       {!isTable && <SortControl sort={sort} onSort={onSort} />}
-      {isTable && <PrintTable prints={sorted} selectedId={selectedId} onSelect={onSelect} sort={sort} onSort={onSort} />}
-      {view === 'list' && !isTable && <PrintCards prints={sorted} selectedId={selectedId} onSelect={onSelect} />}
-      {view === 'grid' && <PrintGrid prints={sorted} selectedId={selectedId} onSelect={onSelect} />}
+      {isTable && (
+        <PrintTable prints={sorted} lowest={lowest} selectedId={selectedId} onSelect={onSelect} sort={sort} onSort={onSort} />
+      )}
+      {view === 'list' && !isTable && <PrintCards prints={sorted} lowest={lowest} selectedId={selectedId} onSelect={onSelect} />}
+      {view === 'grid' && <PrintGrid prints={sorted} lowest={lowest} selectedId={selectedId} onSelect={onSelect} />}
     </section>
   )
 }
 
-// Cheapest printing by Cardmarket reference price, one click away. Only Scryfall data:
-// CardTrader offers are loaded for the selected printing alone (rate limit).
-function CheapestPrinting({ prints, onSelect }: Pick<PrintListProps, 'prints' | 'onSelect'>) {
-  const cheapest = cheapestPrint(prints)
-  if (!cheapest) return null
+// "Lowest" pill: the primary colour stays visible on selected rows, which use the secondary one.
+function LowestPill({ label = 'Lowest' }: { label?: string }) {
+  return <Badge className="h-4 px-1.5 text-[0.625rem]">{label}</Badge>
+}
 
-  const { print, key } = cheapest
-  const source = key === 'eur' ? 'Cardmarket ref.' : 'Cardmarket foil ref.'
+// A Cardmarket price with its pill when it is the lowest of its column.
+function Price({ print, priceKey, lowest }: { print: Print; priceKey: PriceKey; lowest: LowestPrices }) {
   return (
-    <button
-      type="button"
-      onClick={() => onSelect(print.id)}
-      className="mb-3 inline-flex flex-wrap items-baseline gap-x-1.5 rounded-lg bg-secondary px-3 py-2 text-left text-sm text-secondary-foreground hover:bg-secondary/70 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
-    >
-      <span className="font-medium">Cheapest printing:</span>
-      {/* A real space: the flex gap alone would glue the words in the accessible name. */}{' '}
-      <span>
-        {print.set_name} · <span className="font-semibold tabular-nums">{formatEuroString(print.cardmarket[key])}</span>{' '}
-        <span className="text-muted-foreground">({source})</span>
-      </span>
-    </button>
+    <span className="inline-flex items-baseline gap-1.5">
+      {isLowestPrice(print, priceKey, lowest) && <LowestPill />}
+      <span>{formatEuroString(print.cardmarket[priceKey]) ?? '—'}</span>
+    </span>
   )
 }
 
@@ -154,7 +163,7 @@ function SortableHead({ sortKey, sort, onSort, align = 'left', children }: Sorta
   )
 }
 
-function PrintTable({ prints, selectedId, onSelect, sort, onSort }: PrintListProps & SortProps) {
+function PrintTable({ prints, lowest, selectedId, onSelect, sort, onSort }: RowsProps & SortProps) {
   return (
     <div className="rounded-xl bg-card ring-1 ring-foreground/10">
       <Table>
@@ -196,8 +205,12 @@ function PrintTable({ prints, selectedId, onSelect, sort, onSort }: PrintListPro
                 </TableCell>
                 <TableCell className="px-3 text-muted-foreground">{print.collector_number}</TableCell>
                 <TableCell className="px-3 text-muted-foreground">{print.released_at}</TableCell>
-                <TableCell className="px-3 text-right tabular-nums">{formatEuroString(print.cardmarket.eur) ?? '—'}</TableCell>
-                <TableCell className="px-3 text-right tabular-nums">{formatEuroString(print.cardmarket.eur_foil) ?? '—'}</TableCell>
+                <TableCell className="px-3 text-right tabular-nums">
+                  <Price print={print} priceKey="eur" lowest={lowest} />
+                </TableCell>
+                <TableCell className="px-3 text-right tabular-nums">
+                  <Price print={print} priceKey="eur_foil" lowest={lowest} />
+                </TableCell>
               </TableRow>
             )
           })}
@@ -208,7 +221,7 @@ function PrintTable({ prints, selectedId, onSelect, sort, onSort }: PrintListPro
 }
 
 // Narrow screens: one card per printing, set on the first line, date and prices on the second.
-function PrintCards({ prints, selectedId, onSelect }: PrintListProps) {
+function PrintCards({ prints, lowest, selectedId, onSelect }: RowsProps) {
   return (
     <ul className="divide-y divide-foreground/10 overflow-hidden rounded-xl bg-card ring-1 ring-foreground/10">
       {prints.map((print) => (
@@ -230,8 +243,14 @@ function PrintCards({ prints, selectedId, onSelect }: PrintListProps) {
             <span className="flex flex-wrap items-baseline justify-between gap-x-3 text-sm text-muted-foreground">
               <span>{print.released_at}</span>
               <span className="tabular-nums">
-                Cardmarket <span className="font-medium text-foreground">{formatEuroString(print.cardmarket.eur) ?? '—'}</span>
-                {' · '}Foil <span className="font-medium text-foreground">{formatEuroString(print.cardmarket.eur_foil) ?? '—'}</span>
+                Cardmarket{' '}
+                <span className="font-medium text-foreground">
+                  <Price print={print} priceKey="eur" lowest={lowest} />
+                </span>
+                {' · '}Foil{' '}
+                <span className="font-medium text-foreground">
+                  <Price print={print} priceKey="eur_foil" lowest={lowest} />
+                </span>
               </span>
             </span>
           </button>
@@ -241,12 +260,17 @@ function PrintCards({ prints, selectedId, onSelect }: PrintListProps) {
   )
 }
 
-function PrintGrid({ prints, selectedId, onSelect }: PrintListProps) {
+function PrintGrid({ prints, lowest, selectedId, onSelect }: RowsProps) {
   return (
     <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">
       {prints.map((print) => {
         const isSelected = print.id === selectedId
         const price = formatEuroString(print.cardmarket.eur) ?? formatEuroString(print.cardmarket.eur_foil)
+        // One price per thumbnail, so the pills say which column they belong to.
+        const pills = [
+          isLowestPrice(print, 'eur', lowest) && 'Lowest',
+          isLowestPrice(print, 'eur_foil', lowest) && 'Lowest foil',
+        ].filter(Boolean)
         return (
           <li key={print.id}>
             <button
@@ -274,6 +298,13 @@ function PrintGrid({ prints, selectedId, onSelect }: PrintListProps) {
                 </div>
               )}
               <span className="line-clamp-2 text-sm leading-tight font-medium">{print.set_name}</span>
+              {pills.length > 0 && (
+                <span className="flex flex-wrap gap-1">
+                  {pills.map((label) => (
+                    <LowestPill key={String(label)} label={String(label)} />
+                  ))}
+                </span>
+              )}
               <span className="mt-auto flex items-baseline justify-between gap-2 text-xs text-muted-foreground">
                 <span className="uppercase">
                   {print.set_code} · #{print.collector_number}

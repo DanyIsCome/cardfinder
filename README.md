@@ -19,7 +19,7 @@ Built with a Rails API backend and a React frontend.
   upstream APIs. See [Backend](#backend).
 - **Caching and rate limits by design.** Cache lifetimes follow how fast each source changes, and a
   throttle keeps CardTrader within 1 request per second. See [Caching and rate limits](#caching-and-rate-limits).
-- **A deliberate "cheapest printing" trade-off.** Printings are compared by Cardmarket reference price;
+- **A deliberate "lowest price" trade-off.** Printings are compared by Cardmarket reference price;
   live CardTrader offers load for the selected printing only. See [Known limitations](#known-limitations).
 - **No test calls a real API, and CI runs every check** (tests, linters, security audits and a Docker
   smoke test) on each push. See [Running the tests](#running-the-tests).
@@ -147,7 +147,7 @@ the free Scryfall data, and CardTrader offers are fetched only for the printing 
 
 This is a deliberate trade-off for the main question, "where is this card cheapest?". The table can
 be sorted by Cardmarket reference price (non-foil or foil; printings without a price always go last),
-and a "Cheapest printing" shortcut selects the lowest one. Both use Scryfall prices, which arrive with
+and a "Lowest" pill marks the lowest price of each column. Both use Scryfall prices, which arrive with
 the card in a single request, so they are instant and cost no CardTrader quota. The cheapest *live*
 offer across every printing would need one CardTrader request per printing: about two and a half
 minutes for Sol Ring, repeated whenever the 10-minute cache expires. So the comparison across
@@ -227,7 +227,7 @@ Both are empty by default (`.env.example`). Specs cover both modes: no CORS head
 - **Printings are capped at the first Scryfall page** (175), which only affects basic lands.
 - The Cardmarket link goes to the product or search page provided by Scryfall, not to a specific
   offer.
-- **"Cheapest printing" uses the Cardmarket reference price from Scryfall, not CardTrader offers.**
+- **The "Lowest" pills use the Cardmarket reference price from Scryfall, not CardTrader offers.**
   Asking CardTrader for the offers of every printing (Sol Ring has 143) would take well over two
   minutes at its limit of 1 request per second. So the printing that is cheapest on Cardmarket may not
   be the cheapest on CardTrader: live CardTrader prices are shown only for the selected printing.
@@ -246,8 +246,8 @@ Both are empty by default (`.env.example`). Specs cover both modes: no CORS head
 - Per-key locking on cache fills, so concurrent requests for the same cold expansion download it once.
 - CardTrader minimum prices for every printing, loaded in the background: a job queue fetches the
   offers expansion by expansion at no more than 1 request per second, stores the cheapest offer per
-  printing in the shared cache, and the table fills them in as they arrive. "Cheapest printing" could
-  then compare live CardTrader prices instead of the Cardmarket reference.
+  printing in the shared cache, and the table fills them in as they arrive. A CardTrader column
+  could then get its own "Lowest" pill from live prices.
 
 ## Future ideas
 

@@ -183,16 +183,13 @@ describe('App', () => {
     expect(screen.getByRole('region', { name: 'Prices for Limited Edition Alpha' })).toBeInTheDocument()
   })
 
-  it('selects the cheapest printing from the summary above the printings', async () => {
+  it('marks the lowest price of each Cardmarket column with a pill', async () => {
     await searchSolRing()
-    await userEvent.click(await screen.findByRole('button', { name: 'Limited Edition Alpha' }))
+    const table = await screen.findByRole('table')
 
-    await userEvent.click(
-      screen.getByRole('button', { name: 'Cheapest printing: Commander Legends · €1.20 (Cardmarket ref.)' }),
-    )
-
-    expect(screen.getByRole('region', { name: 'Prices for Commander Legends' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Commander Legends' })).toHaveAttribute('aria-pressed', 'true')
+    const lowest = within(table).getAllByText('Lowest')
+    expect(lowest.map((pill) => pill.closest('td')?.textContent)).toEqual(['Lowest€1.20', 'Lowest€4.50'])
+    expect(within(table).getByText('€1,500.00').closest('td')).not.toHaveTextContent('Lowest')
   })
 
   it('shows the printings as a grid of images and selects one from it', async () => {

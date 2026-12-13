@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Print } from './api.ts'
-import { cheapestPrint, DEFAULT_SORT, nextSort, sortPrints } from './printSort.ts'
+import { DEFAULT_SORT, isLowestPrice, lowestPrices, nextSort, sortPrints } from './printSort.ts'
 
 function print(id: string, released_at: string, eur: string | null, eur_foil: string | null = null): Print {
   return {
@@ -56,17 +56,25 @@ describe('nextSort', () => {
   })
 })
 
-describe('cheapestPrint', () => {
-  it('picks the lowest non-foil reference price', () => {
-    expect(cheapestPrint(prints)).toEqual({ print: prints[1], key: 'eur' })
+describe('lowestPrices', () => {
+  it('finds the lowest price of each column, numerically', () => {
+    expect(lowestPrices(prints)).toEqual({ eur: 2.5, eur_foil: 1 })
   })
 
-  it('falls back to foil prices when no printing has a non-foil price', () => {
-    const foilOnly = [print('a', '2024-01-01', null, '5.00'), print('b', '2020-01-01', null, '3.00')]
-    expect(cheapestPrint(foilOnly)).toEqual({ print: foilOnly[1], key: 'eur_foil' })
+  it('returns null for a column without prices', () => {
+    expect(lowestPrices([print('a', '2024-01-01', null)])).toEqual({ eur: null, eur_foil: null })
+  })
+})
+
+describe('isLowestPrice', () => {
+  const lowest = lowestPrices(prints)
+
+  it('marks every printing that ties for the lowest price', () => {
+    expect(prints.filter((p) => isLowestPrice(p, 'eur', lowest)).map((p) => p.id)).toEqual(['mid', 'twin'])
+    expect(prints.filter((p) => isLowestPrice(p, 'eur_foil', lowest)).map((p) => p.id)).toEqual(['old'])
   })
 
-  it('returns null when no printing has a price', () => {
-    expect(cheapestPrint([print('a', '2024-01-01', null)])).toBeNull()
+  it('never marks a printing without a price', () => {
+    expect(isLowestPrice(print('a', '2024-01-01', null), 'eur', { eur: null, eur_foil: null })).toBe(false)
   })
 })

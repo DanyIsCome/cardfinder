@@ -15,10 +15,11 @@ import {
   type PrintSort,
   type SortKey,
 } from '../printSort.ts'
-import { useCardtraderPrices, type CardtraderColumn } from '../useCardtraderPrices.ts'
+import { SECONDS_PER_REQUEST, useCardtraderPrices, type CardtraderColumn } from '../useCardtraderPrices.ts'
 import { useMediaQuery } from '../useMediaQuery.ts'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table.tsx'
 import { Badge } from '@/components/ui/badge.tsx'
+import { Button } from '@/components/ui/button.tsx'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group.tsx'
 
 type View = 'list' | 'grid'
@@ -91,7 +92,7 @@ export function PrintList({ prints, selectedId, onSelect }: PrintListProps) {
       </div>
       {/* The table sorts from its headers; the cards and the grid need a control of their own. */}
       {!isTable && <SortControl sort={sort} onSort={onSort} />}
-      <CardtraderStatus column={cardtrader} total={prints.length} />
+      <CardtraderLoader column={cardtrader} total={prints.length} />
       {isTable && (
         <PrintTable prints={sorted} prices={prices} selectedId={selectedId} onSelect={onSelect} sort={sort} onSort={onSort} />
       )}
@@ -106,15 +107,34 @@ function LowestPill({ label = 'Lowest' }: { label?: string }) {
   return <Badge className="h-4 px-1.5 text-[0.625rem]">{label}</Badge>
 }
 
-// Progress of the CardTrader column, or why it stays empty. Hidden once every price is in.
-function CardtraderStatus({ column, total }: { column: CardtraderColumn; total: number }) {
-  if (column.isComplete && !column.error) return null
+// The CardTrader column fills only on request: a button with the expected time, then the
+// progress with a Stop button. Hidden once every printing has an answer.
+function CardtraderLoader({ column, total }: { column: CardtraderColumn; total: number }) {
+  if (column.error) {
+    return (
+      <p role="status" className="mb-3 text-xs text-muted-foreground">
+        {column.error.message}
+      </p>
+    )
+  }
+  if (column.isComplete) return null
+  if (column.isRunning) {
+    return (
+      <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-1">
+        <p role="status" className="text-xs text-muted-foreground">
+          Loading CardTrader prices: {column.loaded} of {total} printings…
+        </p>
+        <Button variant="outline" size="xs" onClick={column.stop}>
+          Stop
+        </Button>
+      </div>
+    )
+  }
+  const minutes = Math.max(1, Math.ceil(((total - column.loaded) * SECONDS_PER_REQUEST) / 60))
   return (
-    <p role="status" className="mb-2 text-xs text-muted-foreground">
-      {column.error
-        ? column.error.message
-        : `Loading CardTrader prices: ${column.loaded} of ${total} printings (CardTrader allows one request per second).`}
-    </p>
+    <Button variant="outline" size="sm" className="mb-3" onClick={column.start}>
+      Load CardTrader prices for all printings (~{minutes} min)
+    </Button>
   )
 }
 

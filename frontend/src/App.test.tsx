@@ -201,19 +201,58 @@ describe('App', () => {
     expect(order).toEqual(['Commander Legends', 'Secret Lair Drop', 'Limited Edition Alpha'])
   })
 
-  it('fills a CardTrader column one printing at a time and marks the lowest price of each column', async () => {
+  it('on opening a card, asks CardTrader only for the selected printing', async () => {
+    const requested: string[] = []
+    server.events.on('request:start', ({ request }) => {
+      if (request.url.includes('/cardtrader')) requested.push(new URL(request.url).pathname)
+    })
     await searchSolRing()
     const table = await screen.findByRole('table')
-    expect(screen.getByText(/Loading CardTrader prices: \d of 2 printings/)).toBeInTheDocument()
 
-    // Commander Legends: Cardmarket €1.20 and CardTrader €0.95. Alpha is not on CardTrader.
+    // The panel's offers fill the selected printing's cell; the other printing waits for the button.
+    await waitFor(() => expect(within(table).getByText('€0.95')).toBeInTheDocument())
+    expect(requested).toEqual(['/api/prints/print-cmr/cardtrader'])
+    expect(screen.getByRole('button', { name: 'Load CardTrader prices for all printings (~1 min)' })).toBeInTheDocument()
+  })
+
+  it('loads every printing on request, cheapest on Cardmarket first, and marks the lowest price of each column', async () => {
+    const secretLair = { ...solRing.prints[1], id: 'print-sld', set_name: 'Secret Lair Drop', cardmarket: { eur: null, eur_foil: '38.36', url: null } }
+    server.use(
+      http.get(`${API}/cards`, () => HttpResponse.json({ data: { ...solRing, prints: [...solRing.prints, secretLair] } })),
+      http.get(`${API}/prints/print-sld/cardtrader`, () => HttpResponse.json({ data: { ...cmrOffers, cheapest: { ...cmrOffers.cheapest!, price_cents: 3000 } } })),
+    )
+    const requested: string[] = []
+    server.events.on('request:start', ({ request }) => {
+      if (request.url.includes('/cardtrader')) requested.push(new URL(request.url).pathname)
+    })
+    await searchSolRing()
+    const table = await screen.findByRole('table')
+    await waitFor(() => expect(within(table).getByText('€0.95')).toBeInTheDocument())
+
+    await userEvent.click(screen.getByRole('button', { name: /Load CardTrader prices for all printings/ }))
+    expect(screen.getByText(/Loading CardTrader prices: \d of 3 printings/)).toBeInTheDocument()
+
+    // Commander Legends: Cardmarket €1.20 and CardTrader €0.95, both the lowest of their column.
     await waitFor(() => expect(within(table).getAllByText('Lowest')).toHaveLength(2))
     const cells = within(table).getAllByText('Lowest').map((pill) => pill.closest('td')?.textContent)
     expect(cells).toEqual(['Lowest€1.20', 'Lowest€0.95'])
-    const alpha = within(table).getByText('€1,500.00').closest('tr')
-    expect(alpha).not.toHaveTextContent('Lowest')
-    expect(alpha).toHaveTextContent('—')
+    // Commander Legends came from the panel; the queue asked the rest by Cardmarket price (€38.36, then €1,500).
+    expect(requested).toEqual(['/api/prints/print-cmr/cardtrader', '/api/prints/print-sld/cardtrader', '/api/prints/print-lea/cardtrader'])
     expect(screen.queryByText(/Loading CardTrader prices/)).not.toBeInTheDocument()
+  })
+
+  it('stops loading CardTrader prices on request', async () => {
+    server.use(http.get(`${API}/prints/print-lea/cardtrader`, () => delay('infinite')))
+    await searchSolRing()
+    const table = await screen.findByRole('table')
+    await waitFor(() => expect(within(table).getByText('€0.95')).toBeInTheDocument())
+
+    await userEvent.click(screen.getByRole('button', { name: /Load CardTrader prices for all printings/ }))
+    await userEvent.click(screen.getByRole('button', { name: 'Stop' }))
+
+    expect(screen.queryByText(/Loading CardTrader prices/)).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Load CardTrader prices for all printings/ })).toBeInTheDocument()
+    expect(within(table).getByText('€0.95')).toBeInTheDocument()
   })
 
   it('explains an empty CardTrader column when the server has no token', async () => {
@@ -223,6 +262,7 @@ describe('App', () => {
       ),
     )
     await searchSolRing()
+    await userEvent.click(await screen.findByRole('button', { name: /Load CardTrader prices for all printings/ }))
 
     expect(await screen.findByText('CardTrader prices are disabled.', { selector: 'p[role=status]' })).toBeInTheDocument()
   })

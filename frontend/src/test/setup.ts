@@ -27,6 +27,7 @@ beforeAll(() => server.listen({ onUnhandledFrame: 'error' }))
 afterEach(() => {
   cleanup()
   server.resetHandlers()
+  server.events.removeAllListeners()
   window.innerWidth = JSDOM_WIDTH
   window.history.replaceState(null, '', '/')
 })

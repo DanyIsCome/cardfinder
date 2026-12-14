@@ -1,10 +1,15 @@
-import { useQueries } from '@tanstack/react-query'
-import { fetchCardtraderOffers, type ApiError, type Print } from './api.ts'
-import type { CardtraderPrices } from './printSort.ts'
+import { useState } from 'react'
+import { skipToken, useQueries, useQueryClient } from '@tanstack/react-query'
+import { fetchCardtraderOffers, type ApiError, type CardtraderOffers, type Print } from './api.ts'
+import { sortPrints, type CardtraderPrices } from './printSort.ts'
 import { isPermanentError } from './queryClient.ts'
 
-// CardTrader allows 1 offers request per second, and the server refuses a request that would
-// wait more than 5 seconds. So the printings are asked one at a time, never all together.
+// CardTrader allows 1 offers request per second; the server spaces them 1.1 s apart.
+export const SECONDS_PER_REQUEST = 1.1
+const QUEUE_KEY = 'cardtrader-cheapest'
+
+// The server refuses a request that would wait more than 5 seconds for its slot,
+// so the printings are asked one at a time, never all together.
 let tail: Promise<unknown> = Promise.resolve()
 let queued = 0
 // A missing or rejected token fails every request the same way: stop asking until the queue empties.
@@ -32,40 +37,70 @@ function oneAtATime<T>(task: () => Promise<T>): Promise<T> {
 export interface CardtraderColumn {
   cents: CardtraderPrices
   currency: string | null
+  // Printings with an answer (price, no offers, not listed or a failed request).
   loaded: number
   isComplete: boolean
+  isRunning: boolean
+  start: () => void
+  stop: () => void
   // Set when CardTrader is disabled on the server (no token) or rejects the token.
   error: ApiError | null
 }
 
-// Cheapest CardTrader offer of every printing, in Scryfall order, filled in as they arrive.
-// Own query key: the price panel of the selected printing must not wait behind this queue.
-// The server caches offers for 10 minutes, so the panel's own request then costs no quota.
+// Cheapest CardTrader offer of every printing. Nothing is requested until start(): a card can
+// have over 100 printings, and asking for all of them on every page view would keep
+// CardTrader's API busy for minutes.
 export function useCardtraderPrices(prints: readonly Print[]): CardtraderColumn {
-  const results = useQueries({
-    queries: prints.map((print) => ({
-      queryKey: ['cardtrader-cheapest', print.id],
+  const queryClient = useQueryClient()
+  // The queue belongs to one card: opening another card stops it.
+  const cardKey = prints.map((print) => print.id).join()
+  const [runningFor, setRunningFor] = useState<string | null>(null)
+  const isRunning = runningFor === cardKey
+
+  // Cheapest on Cardmarket first: the printings most likely to be the best deal arrive first.
+  const queueOrder = sortPrints(prints, { key: 'eur', direction: 'ascending' })
+  const fromQueue = useQueries({
+    queries: queueOrder.map((print) => ({
+      // Own key: the price panel of the selected printing must not wait behind this queue.
+      queryKey: [QUEUE_KEY, print.id],
       queryFn: ({ signal }: { signal: AbortSignal }) =>
         oneAtATime(() => {
-          // The card changed while this printing was waiting: skip it.
+          // Stopped, or the card changed, while this printing was waiting: skip it.
           signal.throwIfAborted()
-          return fetchCardtraderOffers(print.id, null, signal)
+          // Offers the price panel already loaded cost nothing: reuse them.
+          const viewed = queryClient.getQueryData<CardtraderOffers | null>(['cardtrader', print.id, null])
+          return viewed !== undefined ? Promise.resolve(viewed) : fetchCardtraderOffers(print.id, null, signal)
         }),
+      enabled: isRunning,
     })),
   })
+  // Offers the price panel loaded (every language) also fill the column, without a request.
+  const fromPanel = useQueries({
+    queries: queueOrder.map((print) => ({ queryKey: ['cardtrader', print.id, null], queryFn: skipToken })),
+  })
 
-  const cents = Object.fromEntries(
-    prints.map((print, index) => {
-      const { isPending, data } = results[index]
-      return [print.id, isPending ? undefined : (data?.cheapest?.price_cents ?? null)]
-    }),
+  const offers = queueOrder.map((print, index) => ({
+    id: print.id,
+    // skipToken queries carry no type: the panel stores CardtraderOffers | null under this key.
+    data: fromQueue[index].data !== undefined ? fromQueue[index].data : (fromPanel[index].data as CardtraderOffers | null | undefined),
+    failed: fromQueue[index].isError,
+  }))
+  const cents: CardtraderPrices = Object.fromEntries(
+    offers.map(({ id, data }) => [id, data === undefined ? undefined : (data?.cheapest?.price_cents ?? null)]),
   )
-  const loaded = results.filter((result) => !result.isPending).length
+  const loaded = offers.filter(({ data, failed }) => data !== undefined || failed).length
   return {
     cents,
-    currency: results.find((result) => result.data)?.data?.currency ?? null,
+    currency: offers.find(({ data }) => data)?.data?.currency ?? null,
     loaded,
     isComplete: loaded === prints.length,
-    error: results.map((result) => result.error).find(isPermanentError) ?? null,
+    isRunning,
+    start: () => setRunningFor(cardKey),
+    stop: () => {
+      setRunningFor(null)
+      // Aborts the printings still waiting; the ones already loaded stay.
+      void queryClient.cancelQueries({ queryKey: [QUEUE_KEY] })
+    },
+    error: fromQueue.map((result) => result.error).find(isPermanentError) ?? null,
   }
 }

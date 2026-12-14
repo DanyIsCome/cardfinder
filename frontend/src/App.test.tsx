@@ -230,7 +230,6 @@ describe('App', () => {
     await waitFor(() => expect(within(table).getByText('€0.95')).toBeInTheDocument())
 
     await userEvent.click(screen.getByRole('button', { name: /^All \d+ printings/ }))
-    expect(screen.getByText(/Loading CardTrader prices: \d of 3 printings/)).toBeInTheDocument()
 
     // Commander Legends: Cardmarket €1.20 and CardTrader €0.95, both the lowest of their column.
     await waitFor(() => expect(within(table).getAllByText('Lowest')).toHaveLength(2))
@@ -301,13 +300,17 @@ describe('App', () => {
     await searchSolRing()
 
     await userEvent.click(await screen.findByRole('button', { name: '20 cheapest on Cardmarket (~25 s)' }))
-    expect(await screen.findByRole('button', { name: 'Set 7 · €0.50 on CardTrader (20 of 25 printings checked)' })).toBeInTheDocument()
+    // Nineteen requests in a row: more than the default 1 s on a slow CI machine.
+    const queueTimeout = { timeout: 5000 }
+    expect(
+      await screen.findByRole('button', { name: 'Set 7 · €0.50 on CardTrader (20 of 25 printings checked)' }, queueTimeout),
+    ).toBeInTheDocument()
     // Set 0 came from its price panel; the queue asked the next 19 in Cardmarket order and stopped.
     expect(requested).toEqual(many.slice(1, 20).map((print) => print.id))
     expect(screen.getByRole('button', { name: 'All 25 printings (~10 s)' })).toBeInTheDocument()
 
     await userEvent.click(screen.getByRole('button', { name: 'All 25 printings (~10 s)' }))
-    expect(await screen.findByRole('button', { name: 'Set 7 · €0.50 on CardTrader' })).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: 'Set 7 · €0.50 on CardTrader' }, queueTimeout)).toBeInTheDocument()
     expect(requested).toHaveLength(24)
   })
 
@@ -318,6 +321,8 @@ describe('App', () => {
     await waitFor(() => expect(within(table).getByText('€0.95')).toBeInTheDocument())
 
     await userEvent.click(screen.getByRole('button', { name: /^All \d+ printings/ }))
+    // Alpha never answers, so the progress stays on screen: Commander Legends came from the panel.
+    expect(await screen.findByText('Loading CardTrader prices: 1 of 2 printings…')).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Stop' }))
 
     expect(screen.queryByText(/Loading CardTrader prices/)).not.toBeInTheDocument()

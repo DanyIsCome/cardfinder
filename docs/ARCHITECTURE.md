@@ -1,6 +1,7 @@
 # Architecture decisions
 
 The reasoning behind CardFinder's main choices. For setup and an overview, see the [README](../README.md).
+Each commit message also explains why its change was made: `git log` gives the full history.
 
 ## Backend
 
@@ -74,6 +75,75 @@ suggestions. It stays a custom WAI-ARIA combobox with the same styling.
 The home page hero shrinks into the header when a card opens. The animation uses the browser's View
 Transitions API: no animation library and no layout measuring in JavaScript. Browsers without the API
 switch instantly, and `prefers-reduced-motion` turns it off.
+
+## Card page
+
+- The two price panels sit side by side from 1280px and stack below. Each panel grows with its
+  content instead of scrolling inside it: a scroll inside the page scroll is awkward on touch screens.
+  Side by side, the CardTrader panel has a minimum height so the page does not jump between printings.
+- On phones a small card image sits next to the name, so the prices show on the first screen.
+- Changing the CardTrader language keeps the current offers on screen until the new ones arrive. This
+  never happens across printings, where it would show the wrong prices.
+- Offer counts use `Intl.PluralRules` ("1 offer", "2 offers") rather than a `count === 1` check, so a
+  translation with more plural forms would still be correct.
+
+## Printings table
+
+**Layout.** From 1024px the printings are a table whose set names wrap, so it never scrolls sideways.
+Below 1024px each printing is a card, and a "Sort by" control replaces the sortable headers. Both use
+the same sort rules (`nextSort`): a new price column starts from the cheapest, a date from the newest.
+Printings without a price always go last.
+
+**Cardmarket column.** It shows the non-foil reference price, or the foil one marked "foil" when Scryfall
+has only that, as for foil-only Secret Lair drops. The fallback is per printing. Sorting, the "Lowest"
+pill, the default printing and the "Best price" summary all use this same displayed value, so they never
+disagree with what the user sees. As a consequence, a foil-only printing can be the cheapest.
+
+**"Lowest" pills.** Every printing that ties for the lowest price of a column gets the pill. The
+CardTrader pill follows the same rule as the CardTrader best price: it appears once the 20 printings
+cheapest on Cardmarket are loaded.
+
+**CardTrader cell states.** Each cell shows one state: not loaded (a dash), loading (a spinner), "Not
+listed", "No offers", "Unavailable" (the request failed) or the price. Before, a dash meant three
+different things. The dash and the spinner carry screen-reader text ("Not loaded", "Loading"), and the
+same states appear in the mobile cards.
+
+**Two cache keys for the same offers.** The price panel stores offers under `['cardtrader', id,
+language]`, the queue under `['cardtrader-cheapest', id]`. With one shared key, a panel opened during
+the queue would attach to that printing's queued request and wait its turn, possibly for minutes. The
+column still reads the panel's key, so a printing already opened fills its cell and the queue does not
+ask for it again.
+
+**The queue.** It is a promise chain in the browser that runs one request at a time. Stop cancels the
+waiting requests (`cancelQueries`), and the prices already loaded stay. A missing or rejected token
+stops the whole queue at the first error instead of failing once per printing. Opening another card
+stops the queue too, because it belongs to one card.
+
+## Search
+
+The search box suggests names from Scryfall autocomplete. When a card is not found, the page shows a
+neutral message rather than an error, with similar names. The backend already tried Scryfall's fuzzy
+search to load the card, so asking it again would fail too. The candidates come from autocomplete, on the
+whole name and then on its first word. Autocomplete lists them by prefix ("Soliton" before "Sol Ring"),
+so they are re-ranked by Damerau-Levenshtein distance. That distance counts two swapped letters as one
+typo, which makes "Sol Rnig" closest to "Sol Ring".
+
+## Errors and configuration
+
+- **Not on CardTrader is not an error.** The offers endpoints answer `200 { "data": null }` rather than
+  a 404. The printings table asks about many printings, and each 404 would add a red line to the
+  browser console. Real failures (no token, a rejected token, a full throttle) remain errors.
+- **Retries are selective.** Network errors and 5xx responses are retried twice. A 404, a missing token
+  or a rejected token is not retried, because retrying cannot fix them.
+- **The env template works untouched.** `cp .env.example .env` gives an empty `SECRET_KEY_BASE=`,
+  which reaches Rails as `""`. Rails rejects that on every request instead of generating its
+  development key, so `config/application.rb` treats an empty value as unset. Production still needs a
+  real key, because `compose.prod.yaml` refuses to start without one. The template's
+  `CARDTRADER_API_TOKEN` is empty too, so the panel says the source is disabled rather than reporting a
+  rejected token.
+- **CI follows the README.** The Docker smoke test copies `.env.example` to `.env` and runs
+  `docker compose up`, exactly as the quick start does. With this step, CI would have caught the empty
+  `SECRET_KEY_BASE` problem.
 
 ## Docker and deployment
 

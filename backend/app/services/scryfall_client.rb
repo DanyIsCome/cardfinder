@@ -25,7 +25,7 @@ class ScryfallClient
   end
 
   # Paper printings of a card, newest first (Scryfall's prints URI already sorts by release).
-  # ponytail: first result page only (175 prints); follow `next_page` if basic lands matter.
+  # Known limit: first result page only (175 prints); follow `next_page` if basic lands matter.
   def paper_prints(card)
     uri = card.fetch("prints_search_uri")
     # The URI comes from an upstream response: never follow it off Scryfall.

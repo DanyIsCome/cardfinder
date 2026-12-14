@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { ReactNode } from 'react'
-import { ArrowDown, ArrowUp, ArrowUpDown, LayoutGrid, List } from 'lucide-react'
+import { ArrowDown, ArrowUp, ArrowUpDown, LayoutGrid, List, LoaderCircle } from 'lucide-react'
 import type { Print } from '../api.ts'
 import { formatCents, formatEuroString } from '../format.ts'
 import {
@@ -150,10 +150,31 @@ function CardmarketAmount({ print }: { print: Print }) {
   )
 }
 
-function formatCardtrader(print: Print, cardtrader: CardtraderColumn): string {
-  const cents = cardtrader.cents[print.id]
-  if (cents === undefined) return cardtrader.error ? '—' : '…'
-  return cents === null ? '—' : formatCents(cents, cardtrader.currency)
+const CELL_LABELS = { not_listed: 'Not listed', no_offers: 'No offers', failed: 'Unavailable' } as const
+
+// One distinct, readable state per cell, also for screen readers.
+function CardtraderAmount({ print, column }: { print: Print; column: CardtraderColumn }) {
+  const cell = column.cells[print.id]
+  switch (cell.status) {
+    case 'price':
+      return <span>{formatCents(cell.cents, column.currency)}</span>
+    case 'loading':
+      return (
+        <span className="inline-flex">
+          <LoaderCircle aria-hidden="true" className="size-3.5 animate-spin text-muted-foreground" />
+          <span className="sr-only">Loading</span>
+        </span>
+      )
+    case 'idle':
+      return (
+        <span className="text-muted-foreground">
+          <span aria-hidden="true">—</span>
+          <span className="sr-only">Not loaded</span>
+        </span>
+      )
+    default:
+      return <span className="text-xs font-normal text-muted-foreground">{CELL_LABELS[cell.status]}</span>
+  }
 }
 
 // A price with its pill when it is the lowest of its column.
@@ -161,7 +182,7 @@ function Price({ print, priceKey, prices }: { print: Print; priceKey: PriceKey; 
   return (
     <span className="inline-flex items-baseline gap-1.5">
       {isLowestPrice(print, priceKey, prices.lowest, prices.cardtrader.cents) && <LowestPill />}
-      {priceKey === 'eur' ? <CardmarketAmount print={print} /> : <span>{formatCardtrader(print, prices.cardtrader)}</span>}
+      {priceKey === 'eur' ? <CardmarketAmount print={print} /> : <CardtraderAmount print={print} column={prices.cardtrader} />}
     </span>
   )
 }

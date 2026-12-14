@@ -34,7 +34,15 @@ function oneAtATime<T>(task: () => Promise<T>): Promise<T> {
   return run
 }
 
+// What a CardTrader cell shows: not requested yet, waiting in the queue, not on CardTrader,
+// on CardTrader without offers, request failed, or the cheapest offer.
+export type CardtraderCell =
+  | { status: 'idle' | 'loading' | 'not_listed' | 'no_offers' | 'failed' }
+  | { status: 'price'; cents: number }
+
 export interface CardtraderColumn {
+  cells: Readonly<Record<string, CardtraderCell>>
+  // Prices for sorting and the Lowest pill: null when the printing has no offer, undefined when unknown.
   cents: CardtraderPrices
   currency: string | null
   // Printings with an answer (price, no offers, not listed or a failed request).
@@ -79,17 +87,20 @@ export function useCardtraderPrices(prints: readonly Print[]): CardtraderColumn 
     queries: queueOrder.map((print) => ({ queryKey: ['cardtrader', print.id, null], queryFn: skipToken })),
   })
 
-  const offers = queueOrder.map((print, index) => ({
-    id: print.id,
+  const offers = queueOrder.map((print, index) => {
+    const queue = fromQueue[index]
+    const panel = fromPanel[index]
     // skipToken queries carry no type: the panel stores CardtraderOffers | null under this key.
-    data: fromQueue[index].data !== undefined ? fromQueue[index].data : (fromPanel[index].data as CardtraderOffers | null | undefined),
-    failed: fromQueue[index].isError,
-  }))
+    const data = queue.data !== undefined ? queue.data : (panel.data as CardtraderOffers | null | undefined)
+    return { id: print.id, data, cell: cellFor(data, queue.isError, queue.isFetching || panel.isFetching) }
+  })
+  const cells = Object.fromEntries(offers.map(({ id, cell }) => [id, cell]))
   const cents: CardtraderPrices = Object.fromEntries(
     offers.map(({ id, data }) => [id, data === undefined ? undefined : (data?.cheapest?.price_cents ?? null)]),
   )
-  const loaded = offers.filter(({ data, failed }) => data !== undefined || failed).length
+  const loaded = offers.filter(({ cell }) => cell.status !== 'idle' && cell.status !== 'loading').length
   return {
+    cells,
     cents,
     currency: offers.find(({ data }) => data)?.data?.currency ?? null,
     loaded,
@@ -103,4 +114,11 @@ export function useCardtraderPrices(prints: readonly Print[]): CardtraderColumn 
     },
     error: fromQueue.map((result) => result.error).find(isPermanentError) ?? null,
   }
+}
+
+function cellFor(data: CardtraderOffers | null | undefined, failed: boolean, fetching: boolean): CardtraderCell {
+  if (data === null) return { status: 'not_listed' }
+  if (data) return data.cheapest ? { status: 'price', cents: data.cheapest.price_cents } : { status: 'no_offers' }
+  if (fetching) return { status: 'loading' }
+  return { status: failed ? 'failed' : 'idle' }
 }

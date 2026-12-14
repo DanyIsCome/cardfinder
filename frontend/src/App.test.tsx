@@ -241,6 +241,44 @@ describe('App', () => {
     expect(screen.queryByText(/Loading CardTrader prices/)).not.toBeInTheDocument()
   })
 
+  it('tells apart every state of a CardTrader cell, in the table and in the cards', async () => {
+    const extra = (id: string, set_name: string, eur: string) => ({ ...solRing.prints[1], id, set_name, cardmarket: { eur, eur_foil: null, url: null } })
+    server.use(
+      http.get(`${API}/cards`, () =>
+        HttpResponse.json({ data: { ...solRing, prints: [...solRing.prints, extra('print-none', 'No Offers Set', '2.00'), extra('print-err', 'Broken Set', '3.00')] } }),
+      ),
+      http.get(`${API}/prints/print-none/cardtrader`, () => HttpResponse.json({ data: { ...cmrOffers, offers_count: 0, cheapest: null } })),
+      http.get(`${API}/prints/print-err/cardtrader`, () => HttpResponse.json({ error: { code: 'bad_request', message: 'x' } }, { status: 400 })),
+      http.get(`${API}/prints/print-lea/cardtrader`, async () => {
+        await delay(50)
+        return HttpResponse.json({ data: null })
+      }),
+    )
+    await searchSolRing()
+    const table = await screen.findByRole('table')
+    const cardtraderCell = (setName: string) => within(table).getByRole('button', { name: setName }).closest('tr')?.cells[4]
+    await waitFor(() => expect(cardtraderCell('Commander Legends')).toHaveTextContent('€0.95'))
+    expect(cardtraderCell('Limited Edition Alpha')).toHaveTextContent('Not loaded')
+
+    await userEvent.click(screen.getByRole('button', { name: /Load CardTrader prices for all printings/ }))
+    expect(within(table).getAllByText('Loading').length).toBeGreaterThan(0)
+
+    await waitFor(() => expect(cardtraderCell('Limited Edition Alpha')).toHaveTextContent('Not listed'))
+    expect(cardtraderCell('No Offers Set')).toHaveTextContent('No offers')
+    expect(cardtraderCell('Broken Set')).toHaveTextContent('Unavailable')
+  })
+
+  it('shows the same CardTrader states in the cards on narrow screens', async () => {
+    window.innerWidth = 375
+    await searchSolRing()
+    const alpha = await screen.findByRole('button', { name: /^Limited Edition Alpha/ })
+    expect(alpha).toHaveTextContent('CardTrader —Not loaded')
+
+    await userEvent.click(screen.getByRole('button', { name: /Load CardTrader prices for all printings/ }))
+    await waitFor(() => expect(alpha).toHaveTextContent('CardTrader Not listed'))
+    expect(screen.getByRole('button', { name: /^Commander Legends/ })).toHaveTextContent('CardTrader Lowest€0.95')
+  })
+
   it('stops loading CardTrader prices on request', async () => {
     server.use(http.get(`${API}/prints/print-lea/cardtrader`, () => delay('infinite')))
     await searchSolRing()

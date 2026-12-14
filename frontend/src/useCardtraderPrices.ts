@@ -9,7 +9,7 @@ export const SECONDS_PER_REQUEST = 1.1
 const QUEUE_KEY = 'cardtrader-cheapest'
 // The quick check, which starts by itself when a card opens, loads only the printings cheapest on
 // Cardmarket: the best CardTrader offer is usually among them, in a few seconds instead of minutes.
-// ponytail: a fixed count; a smarter cut-off (e.g. within 2x the cheapest) if 20 proves too few.
+// Known limit: a fixed count; a smarter cut-off (e.g. within 2x the cheapest) if 20 proves too few.
 export const QUICK_COUNT = 20
 
 export type QueueScope = 'cheapest' | 'all'
@@ -132,7 +132,7 @@ export function useCardtraderPrices(prints: readonly Print[]): CardtraderColumn 
 // The selected printing's panel asks for its offers (every language) as the card opens, and it is
 // usually first in the queue: reuse its answer, or wait for its request, rather than ask twice.
 // A permanent error there (no token) stops the queue before it sends anything.
-// ponytail: only the panel's unfiltered key; a panel filtered by language is asked again.
+// Known limit: only the panel's unfiltered key; a panel filtered by language is asked again.
 function fromPanelOrFetch(queryClient: QueryClient, printId: string, signal: AbortSignal): Promise<CardtraderCheapest | null> {
   const queryKey = ['cardtrader', printId, null]
   const panel = queryClient.getQueryState<CardtraderCheapest | null>(queryKey)

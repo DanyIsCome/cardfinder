@@ -3,7 +3,7 @@
 # do not block each other. A caller that would wait longer than max_wait gets
 # HttpJson::RateLimited (a 503 for the client) instead of tying up a thread.
 #
-# ponytail: in-process, so the limit holds for one Puma process only.
+# Known limit: in-process, so the limit holds for one Puma process only.
 # With several processes or hosts, move it to a shared store (e.g. Redis).
 class Throttle
   def initialize(min_interval_seconds, max_wait_seconds: 5)

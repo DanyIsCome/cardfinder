@@ -54,6 +54,17 @@ RSpec.describe "CardTrader prices API" do
       expect(response.parsed_body).to eq("data" => nil)
     end
 
+    it "finds a printing whose blueprint has no scryfall_id through the Cardmarket id" do
+      signet = "0539b83c-4459-41b5-a001-d15a1c9ddf23"
+      stub_request(:get, "https://api.scryfall.com/cards/#{signet}").to_return(json_response("scryfall_card_arcane_signet"))
+      stub_request(:get, "#{ct}/blueprints/export").with(query: { expansion_id: "3257" }).to_return(json_response("cardtrader_blueprints_cmm"))
+      stub_request(:get, "#{ct}/marketplace/products").with(query: { blueprint_id: "252913" }).to_return(status: 200, body: "{}")
+
+      get "/api/prints/#{signet}/cardtrader"
+
+      expect(response.parsed_body.dig("data", "blueprint_id")).to eq(252913)
+    end
+
     it "returns 503 with Retry-After when CardTrader rate limits us" do
       stub_request(:get, "#{ct}/marketplace/products").with(query: { blueprint_id: "55" }).to_return(status: 429)
       get path

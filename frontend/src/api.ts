@@ -93,12 +93,6 @@ export function fetchCardtraderOffers(printId: string, language: string | null, 
   return getData<CardtraderOffers | null>(`/api/prints/${encodeURIComponent(printId)}/cardtrader${query}`, signal)
 }
 
-// CardTrader's site search, for printings the API could not match: "not found" is our matching,
-// not a promise that CardTrader does not sell the card.
-export function cardtraderSearchUrl(cardName: string): string {
-  return `https://www.cardtrader.com/en/manasearch_results?q=${encodeURIComponent(cardName)}`
-}
-
 // Cheapest offer of one printing (every language), or null when it is not on CardTrader.
 export function fetchCardtraderCheapest(printId: string, signal?: AbortSignal) {
   return getData<CardtraderCheapest | null>(`/api/prints/${encodeURIComponent(printId)}/cardtrader/cheapest`, signal)

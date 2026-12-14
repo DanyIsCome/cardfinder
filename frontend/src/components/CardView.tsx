@@ -72,10 +72,10 @@ export function CardView({ cardName, onNavigate }: CardViewProps) {
 
       <div className="col-span-2 min-w-0 space-y-6 md:col-span-1 md:col-start-2">
         <div ref={pricesRef} className="scroll-mt-6 md:scroll-mt-28">
-          {selected ? <PrintPrices print={selected} cardName={card.name} language={language} onLanguageChange={setLanguage} /> : <p>No paper printings found.</p>}
+          {selected ? <PrintPrices print={selected} language={language} onLanguageChange={setLanguage} /> : <p>No paper printings found.</p>}
         </div>
 
-        <PrintList prints={card.prints} cardName={card.name} selectedId={selected?.id} onSelect={selectPrint} />
+        <PrintList prints={card.prints} selectedId={selected?.id} onSelect={selectPrint} />
       </div>
     </article>
   )

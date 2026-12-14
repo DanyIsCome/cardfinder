@@ -212,7 +212,7 @@ describe('App', () => {
     // The panel's offers fill the selected printing's cell; the other printing waits for the button.
     await waitFor(() => expect(within(table).getByText('€0.95')).toBeInTheDocument())
     expect(requested).toEqual(['/api/prints/print-cmr/cardtrader'])
-    expect(screen.getByRole('button', { name: 'Load CardTrader prices for all printings (~1 min)' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'All 2 printings (~5 s)' })).toBeInTheDocument()
   })
 
   it('loads every printing on request, cheapest on Cardmarket first, and marks the lowest price of each column', async () => {
@@ -229,7 +229,7 @@ describe('App', () => {
     const table = await screen.findByRole('table')
     await waitFor(() => expect(within(table).getByText('€0.95')).toBeInTheDocument())
 
-    await userEvent.click(screen.getByRole('button', { name: /Load CardTrader prices for all printings/ }))
+    await userEvent.click(screen.getByRole('button', { name: /^All \d+ printings/ }))
     expect(screen.getByText(/Loading CardTrader prices: \d of 3 printings/)).toBeInTheDocument()
 
     // Commander Legends: Cardmarket €1.20 and CardTrader €0.95, both the lowest of their column.
@@ -260,7 +260,7 @@ describe('App', () => {
     await waitFor(() => expect(cardtraderCell('Commander Legends')).toHaveTextContent('€0.95'))
     expect(cardtraderCell('Limited Edition Alpha')).toHaveTextContent('Not loaded')
 
-    await userEvent.click(screen.getByRole('button', { name: /Load CardTrader prices for all printings/ }))
+    await userEvent.click(screen.getByRole('button', { name: /^All \d+ printings/ }))
     expect(within(table).getAllByText('Loading').length).toBeGreaterThan(0)
 
     await waitFor(() => expect(cardtraderCell('Limited Edition Alpha')).toHaveTextContent('Not listed'))
@@ -274,9 +274,41 @@ describe('App', () => {
     const alpha = await screen.findByRole('button', { name: /^Limited Edition Alpha/ })
     expect(alpha).toHaveTextContent('CardTrader —Not loaded')
 
-    await userEvent.click(screen.getByRole('button', { name: /Load CardTrader prices for all printings/ }))
+    await userEvent.click(screen.getByRole('button', { name: /^All \d+ printings/ }))
     await waitFor(() => expect(alpha).toHaveTextContent('CardTrader Not listed'))
     expect(within(screen.getByRole('list')).getByRole('button', { name: /^Commander Legends/ })).toHaveTextContent('CardTrader Lowest€0.95')
+  })
+
+  it('loads the 20 printings cheapest on Cardmarket first, and says how many were checked', async () => {
+    const many = Array.from({ length: 25 }, (_, index) => ({
+      ...solRing.prints[1],
+      id: `print-${index}`,
+      set_name: `Set ${index}`,
+      released_at: `2000-01-${String(index + 1).padStart(2, '0')}`,
+      cardmarket: { eur: (index + 1).toFixed(2), eur_foil: null, url: null },
+    }))
+    const requested: string[] = []
+    server.use(
+      http.get(`${API}/cards`, () => HttpResponse.json({ data: { ...solRing, prints: many } })),
+      http.get(`${API}/prints/:id/cardtrader/cheapest`, ({ params }) => {
+        requested.push(String(params.id))
+        // CardTrader is cheapest on Set 7, eighth on Cardmarket.
+        const cents = params.id === 'print-7' ? 50 : 900
+        return HttpResponse.json({ data: { url: 'https://www.cardtrader.com/cards/1', currency: 'EUR', cheapest: { ...cmrOffers.cheapest!, price_cents: cents } } })
+      }),
+      http.get(`${API}/prints/:id/cardtrader`, () => HttpResponse.json({ data: cmrOffers })),
+    )
+    await searchSolRing()
+
+    await userEvent.click(await screen.findByRole('button', { name: '20 cheapest on Cardmarket (~25 s)' }))
+    expect(await screen.findByRole('button', { name: 'Set 7 · €0.50 on CardTrader (20 of 25 printings checked)' })).toBeInTheDocument()
+    // Set 0 came from its price panel; the queue asked the next 19 in Cardmarket order and stopped.
+    expect(requested).toEqual(many.slice(1, 20).map((print) => print.id))
+    expect(screen.getByRole('button', { name: 'All 25 printings (~10 s)' })).toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('button', { name: 'All 25 printings (~10 s)' }))
+    expect(await screen.findByRole('button', { name: 'Set 7 · €0.50 on CardTrader' })).toBeInTheDocument()
+    expect(requested).toHaveLength(24)
   })
 
   it('stops loading CardTrader prices on request', async () => {
@@ -285,11 +317,11 @@ describe('App', () => {
     const table = await screen.findByRole('table')
     await waitFor(() => expect(within(table).getByText('€0.95')).toBeInTheDocument())
 
-    await userEvent.click(screen.getByRole('button', { name: /Load CardTrader prices for all printings/ }))
+    await userEvent.click(screen.getByRole('button', { name: /^All \d+ printings/ }))
     await userEvent.click(screen.getByRole('button', { name: 'Stop' }))
 
     expect(screen.queryByText(/Loading CardTrader prices/)).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /Load CardTrader prices for all printings/ })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /^All \d+ printings/ })).toBeInTheDocument()
     expect(within(table).getByText('€0.95')).toBeInTheDocument()
   })
 
@@ -300,7 +332,7 @@ describe('App', () => {
       ),
     )
     await searchSolRing()
-    await userEvent.click(await screen.findByRole('button', { name: /Load CardTrader prices for all printings/ }))
+    await userEvent.click(await screen.findByRole('button', { name: /^All \d+ printings/ }))
 
     expect(await screen.findByText('CardTrader prices are disabled.', { selector: 'p[role=status]' })).toBeInTheDocument()
   })

@@ -16,7 +16,7 @@ import {
   type PrintSort,
   type SortKey,
 } from '../printSort.ts'
-import { SECONDS_PER_REQUEST, useCardtraderPrices, type CardtraderColumn } from '../useCardtraderPrices.ts'
+import { SECONDS_PER_REQUEST, useCardtraderPrices, type CardtraderColumn, type QueueProgress } from '../useCardtraderPrices.ts'
 import { useMediaQuery } from '../useMediaQuery.ts'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table.tsx'
 import { Badge } from '@/components/ui/badge.tsx'
@@ -62,8 +62,8 @@ export function PrintList({ prints, selectedId, onSelect }: PrintListProps) {
   const [sort, setSort] = useState<PrintSort>(DEFAULT_SORT)
   const cardtrader = useCardtraderPrices(prints)
   const sorted = sortPrints(prints, sort, cardtrader.cents)
-  // CardTrader joins the minimum only once every printing is loaded.
-  const prices = { lowest: lowestPrices(prints, cardtrader.isComplete ? cardtrader.cents : {}), cardtrader }
+  // CardTrader joins the minimum once the printings cheapest on Cardmarket are all loaded.
+  const prices = { lowest: lowestPrices(prints, isDone(cardtrader.progress.cheapest) ? cardtrader.cents : {}), cardtrader }
   const onSort = (key: SortKey) => setSort((current) => nextSort(current, key))
   const isWide = useMediaQuery(TABLE_MIN_WIDTH)
   const isTable = view === 'list' && isWide
@@ -92,7 +92,7 @@ export function PrintList({ prints, selectedId, onSelect }: PrintListProps) {
         </ToggleGroup>
       </div>
       <BestPrice prints={prints} column={cardtrader} onSelect={onSelect} />
-      <CardtraderLoader column={cardtrader} total={prints.length} />
+      <CardtraderLoader column={cardtrader} />
       {/* The table sorts from its headers; the cards and the grid need a control of their own. */}
       {!isTable && <SortControl sort={sort} onSort={onSort} />}
       {isTable && (
@@ -109,12 +109,13 @@ function LowestPill({ label = 'Lowest' }: { label?: string }) {
   return <Badge className="h-4 px-1.5 text-[0.625rem]">{label}</Badge>
 }
 
-// The cheapest printing of each source, one click from its prices. CardTrader joins only once
-// every printing is loaded: a minimum over part of them could point to the wrong one.
+// The cheapest printing of each source, one click from its prices. CardTrader joins once the
+// printings cheapest on Cardmarket are loaded; until every printing is, it says how many were checked.
 function BestPrice({ prints, column, onSelect }: { prints: Print[]; column: CardtraderColumn; onSelect: (printId: string) => void }) {
   const cardmarket = cheapestPrint(prints, 'eur')
   const cardmarketAmount = cardmarket && cardmarketPrice(cardmarket)
-  const cardtrader = column.isComplete ? cheapestPrint(prints, 'cardtrader', column.cents) : null
+  const { cheapest, all } = column.progress
+  const cardtrader = isDone(cheapest) ? cheapestPrint(prints, 'cardtrader', column.cents) : null
   const cardtraderCents = cardtrader && column.cents[cardtrader.id]
   if (!cardmarket && !cardtrader) return null
 
@@ -132,16 +133,27 @@ function BestPrice({ prints, column, onSelect }: { prints: Print[]; column: Card
       {cardtrader && cardtraderCents != null && (
         <button type="button" onClick={() => onSelect(cardtrader.id)} className={buttonClass}>
           {cardtrader.set_name} · <span className="font-semibold tabular-nums">{formatCents(cardtraderCents, column.currency)}</span>{' '}
-          <span className="text-muted-foreground">on CardTrader</span>
+          <span className="text-muted-foreground">
+            on CardTrader{isDone(all) ? '' : ` (${all.loaded} of ${all.size} printings checked)`}
+          </span>
         </button>
       )}
     </div>
   )
 }
 
-// The CardTrader column fills only on request: a button with the expected time, then the
-// progress with a Stop button. Hidden once every printing has an answer.
-function CardtraderLoader({ column, total }: { column: CardtraderColumn; total: number }) {
+// Expected time for a number of CardTrader requests, at one per SECONDS_PER_REQUEST.
+function formatDuration(requests: number): string {
+  const seconds = requests * SECONDS_PER_REQUEST
+  return seconds < 60 ? `~${Math.max(5, Math.ceil(seconds / 5) * 5)} s` : `~${Math.ceil(seconds / 60)} min`
+}
+
+const isDone = ({ loaded, size }: QueueProgress) => loaded === size
+
+// The CardTrader column fills only on request: the printings cheapest on Cardmarket first (a few
+// seconds), or all of them (minutes). While loading: the progress and a Stop button.
+function CardtraderLoader({ column }: { column: CardtraderColumn }) {
+  const { cheapest, all } = column.progress
   if (column.error) {
     return (
       <p role="status" className="mb-3 text-xs text-muted-foreground">
@@ -149,12 +161,13 @@ function CardtraderLoader({ column, total }: { column: CardtraderColumn; total: 
       </p>
     )
   }
-  if (column.isComplete) return null
-  if (column.isRunning) {
+  if (isDone(all)) return null
+  const running = column.running && !isDone(column.progress[column.running]) ? column.progress[column.running] : null
+  if (running) {
     return (
       <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-1">
         <p role="status" className="text-xs text-muted-foreground">
-          Loading CardTrader prices: {column.loaded} of {total} printings…
+          Loading CardTrader prices: {running.loaded} of {running.size} printings…
         </p>
         <Button variant="outline" size="xs" onClick={column.stop}>
           Stop
@@ -162,11 +175,21 @@ function CardtraderLoader({ column, total }: { column: CardtraderColumn; total: 
       </div>
     )
   }
-  const minutes = Math.max(1, Math.ceil(((total - column.loaded) * SECONDS_PER_REQUEST) / 60))
+  const offerCheapest = !isDone(cheapest) && cheapest.size < all.size
   return (
-    <Button variant="outline" size="sm" className="mb-3" onClick={column.start}>
-      Load CardTrader prices for all printings (~{minutes} min)
-    </Button>
+    <div role="group" aria-labelledby="cardtrader-load-label" className="mb-3 flex flex-wrap items-center gap-2 text-sm">
+      <span id="cardtrader-load-label" className="text-muted-foreground">
+        Load CardTrader prices:
+      </span>
+      {offerCheapest && (
+        <Button variant="outline" size="sm" onClick={() => column.start('cheapest')}>
+          {cheapest.size} cheapest on Cardmarket ({formatDuration(cheapest.size - cheapest.loaded)})
+        </Button>
+      )}
+      <Button variant={offerCheapest ? 'ghost' : 'outline'} size="sm" onClick={() => column.start('all')}>
+        All {all.size} printings ({formatDuration(all.size - all.loaded)})
+      </Button>
+    </div>
   )
 }
 

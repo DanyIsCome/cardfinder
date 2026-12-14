@@ -7,6 +7,18 @@ import { isPermanentError } from './queryClient.ts'
 // CardTrader allows 1 offers request per second; the server spaces them 1.1 s apart.
 export const SECONDS_PER_REQUEST = 1.1
 const QUEUE_KEY = 'cardtrader-cheapest'
+// The quick option loads only the printings cheapest on Cardmarket: the best CardTrader offer is
+// usually among them, in a few seconds instead of minutes.
+// ponytail: a fixed count; a smarter cut-off (e.g. within 2x the cheapest) if 20 proves too few.
+export const QUICK_COUNT = 20
+
+export type QueueScope = 'cheapest' | 'all'
+
+// How many printings a scope covers and how many of them have an answer.
+export interface QueueProgress {
+  size: number
+  loaded: number
+}
 
 // The server refuses a request that would wait more than 5 seconds for its slot,
 // so the printings are asked one at a time, never all together.
@@ -45,11 +57,12 @@ export interface CardtraderColumn {
   // Prices for sorting and the Lowest pill: null when the printing has no offer, undefined when unknown.
   cents: CardtraderPrices
   currency: string | null
-  // Printings with an answer (price, no offers, not listed or a failed request).
-  loaded: number
-  isComplete: boolean
-  isRunning: boolean
-  start: () => void
+  // Answers (price, no offers, not listed or a failed request) among the QUICK_COUNT printings
+  // cheapest on Cardmarket, and among all of them.
+  progress: Record<QueueScope, QueueProgress>
+  // The scope being loaded, or null when the queue is idle or stopped.
+  running: QueueScope | null
+  start: (scope: QueueScope) => void
   stop: () => void
   // Set when CardTrader is disabled on the server (no token) or rejects the token.
   error: ApiError | null
@@ -62,13 +75,13 @@ export function useCardtraderPrices(prints: readonly Print[]): CardtraderColumn 
   const queryClient = useQueryClient()
   // The queue belongs to one card: opening another card stops it.
   const cardKey = prints.map((print) => print.id).join()
-  const [runningFor, setRunningFor] = useState<string | null>(null)
-  const isRunning = runningFor === cardKey
+  const [queue, setQueue] = useState<{ card: string; scope: QueueScope } | null>(null)
+  const running = queue?.card === cardKey ? queue.scope : null
 
   // Cheapest on Cardmarket first: the printings most likely to be the best deal arrive first.
   const queueOrder = sortPrints(prints, { key: 'eur', direction: 'ascending' })
   const fromQueue = useQueries({
-    queries: queueOrder.map((print) => ({
+    queries: queueOrder.map((print, index) => ({
       // Own key: the price panel of the selected printing must not wait behind this queue.
       queryKey: [QUEUE_KEY, print.id],
       queryFn: ({ signal }: { signal: AbortSignal }) =>
@@ -79,7 +92,7 @@ export function useCardtraderPrices(prints: readonly Print[]): CardtraderColumn 
           const viewed = queryClient.getQueryData<CardtraderCheapest | null>(['cardtrader', print.id, null])
           return viewed !== undefined ? Promise.resolve(viewed) : fetchCardtraderCheapest(print.id, signal)
         }),
-      enabled: isRunning,
+      enabled: running === 'all' || (running === 'cheapest' && index < QUICK_COUNT),
     })),
   })
   // Offers the price panel loaded (every language) also fill the column, without a request.
@@ -98,17 +111,17 @@ export function useCardtraderPrices(prints: readonly Print[]): CardtraderColumn 
   const cents: CardtraderPrices = Object.fromEntries(
     offers.map(({ id, data }) => [id, data === undefined ? undefined : (data?.cheapest?.price_cents ?? null)]),
   )
-  const loaded = offers.filter(({ cell }) => cell.status !== 'idle' && cell.status !== 'loading').length
+  const answered = offers.map(({ cell }) => cell.status !== 'idle' && cell.status !== 'loading')
+  const progressOf = (size: number): QueueProgress => ({ size, loaded: answered.slice(0, size).filter(Boolean).length })
   return {
     cells,
     cents,
     currency: offers.find(({ data }) => data)?.data?.currency ?? null,
-    loaded,
-    isComplete: loaded === prints.length,
-    isRunning,
-    start: () => setRunningFor(cardKey),
+    progress: { cheapest: progressOf(Math.min(QUICK_COUNT, prints.length)), all: progressOf(prints.length) },
+    running,
+    start: (scope) => setQueue({ card: cardKey, scope }),
     stop: () => {
-      setRunningFor(null)
+      setQueue(null)
       // Aborts the printings still waiting; the ones already loaded stay.
       void queryClient.cancelQueries({ queryKey: [QUEUE_KEY] })
     },

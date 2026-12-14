@@ -221,7 +221,7 @@ describe('App', () => {
     expect(order).toEqual(['Commander Legends', 'Secret Lair Drop', 'Limited Edition Alpha'])
   })
 
-  it('on opening a card, asks CardTrader only for the selected printing', async () => {
+  it('starts the quick check on opening a card, without asking twice for the selected printing', async () => {
     const requested: string[] = []
     server.events.on('request:start', ({ request }) => {
       if (request.url.includes('/cardtrader')) requested.push(new URL(request.url).pathname)
@@ -229,13 +229,50 @@ describe('App', () => {
     await searchSolRing()
     const table = await screen.findByRole('table')
 
-    // The panel's offers fill the selected printing's cell; the other printing waits for the button.
-    await waitFor(() => expect(within(table).getByText('€0.95')).toBeInTheDocument())
-    expect(requested).toEqual(['/api/prints/print-cmr/cardtrader'])
-    expect(screen.getByRole('button', { name: 'All 2 printings (~5 s)' })).toBeInTheDocument()
+    // Commander Legends is both the selected printing and first in the queue: the queue waits for
+    // the panel's request instead of sending its own.
+    await waitFor(() => expect(within(table).getByText('Not found on CardTrader')).toBeInTheDocument())
+    expect(within(table).getByText('€0.95')).toBeInTheDocument()
+    expect(requested).toEqual(['/api/prints/print-cmr/cardtrader', '/api/prints/print-lea/cardtrader/cheapest'])
   })
 
-  it('loads every printing on request, cheapest on Cardmarket first, and marks the lowest price of each column', async () => {
+  it('stops the queue of the previous card when another card opens', async () => {
+    const solRingPrints = Array.from({ length: 10 }, (_, index) => ({
+      ...solRing.prints[1],
+      id: `sol-${index}`,
+      set_name: `Sol Set ${index}`,
+      cardmarket: { eur: (index + 1).toFixed(2), eur_foil: null, url: null },
+    }))
+    const simulacrum = { ...solRing, name: 'Solemn Simulacrum', prints: [{ ...solRing.prints[1], id: 'sim-1', set_name: 'Simulacrum Set' }] }
+    const requested: string[] = []
+    server.use(
+      http.get(`${API}/cards`, ({ request }) =>
+        HttpResponse.json({ data: new URL(request.url).searchParams.get('name') === 'Solemn Simulacrum' ? simulacrum : { ...solRing, prints: solRingPrints } }),
+      ),
+      http.get(`${API}/prints/:id/cardtrader*`, async ({ params }) => {
+        requested.push(String(params.id))
+        await delay(100)
+        return HttpResponse.json({ data: null })
+      }),
+    )
+    await searchSolRing()
+    await waitFor(() => expect(requested.length).toBeGreaterThanOrEqual(3))
+
+    const search = screen.getByRole('combobox')
+    await userEvent.clear(search)
+    await userEvent.type(search, 'solem')
+    await userEvent.click(await screen.findByRole('option', { name: 'Solemn Simulacrum' }))
+    await screen.findByRole('heading', { name: 'Solemn Simulacrum' })
+    const solRingRequests = requested.filter((id) => id.startsWith('sol-')).length
+    await waitFor(() => expect(requested).toContain('sim-1'))
+    await act(() => delay(500))
+
+    // At most the request already in flight finished; no new Sol Ring printing was asked.
+    expect(requested.filter((id) => id.startsWith('sol-')).length).toBe(solRingRequests)
+    expect(solRingRequests).toBeLessThan(solRingPrints.length)
+  })
+
+  it('checks the printings cheapest on Cardmarket first, and marks the lowest price of each column', async () => {
     const secretLair = { ...solRing.prints[1], id: 'print-sld', set_name: 'Secret Lair Drop', cardmarket: { eur: null, eur_foil: '38.36', url: null } }
     server.use(
       http.get(`${API}/cards`, () => HttpResponse.json({ data: { ...solRing, prints: [...solRing.prints, secretLair] } })),
@@ -247,9 +284,6 @@ describe('App', () => {
     })
     await searchSolRing()
     const table = await screen.findByRole('table')
-    await waitFor(() => expect(within(table).getByText('€0.95')).toBeInTheDocument())
-
-    await userEvent.click(screen.getByRole('button', { name: /^All \d+ printings/ }))
 
     // Commander Legends: Cardmarket €1.20 and CardTrader €0.95, both the lowest of their column.
     await waitFor(() => expect(within(table).getAllByText('Lowest')).toHaveLength(2))
@@ -276,11 +310,9 @@ describe('App', () => {
     await searchSolRing()
     const table = await screen.findByRole('table')
     const cardtraderCell = (setName: string) => within(table).getByRole('button', { name: setName }).closest('tr')?.cells[4]
+    // The quick check starts by itself: Alpha (delayed) shows its spinner first.
+    expect(await within(table).findAllByText('Loading')).not.toHaveLength(0)
     await waitFor(() => expect(cardtraderCell('Commander Legends')).toHaveTextContent('€0.95'))
-    expect(cardtraderCell('Limited Edition Alpha')).toHaveTextContent('Not loaded')
-
-    await userEvent.click(screen.getByRole('button', { name: /^All \d+ printings/ }))
-    expect(within(table).getAllByText('Loading').length).toBeGreaterThan(0)
 
     await waitFor(() => expect(cardtraderCell('Limited Edition Alpha')).toHaveTextContent('Not found on CardTrader'))
     expect(within(cardtraderCell('Limited Edition Alpha')!).queryByRole('link')).not.toBeInTheDocument()
@@ -292,14 +324,11 @@ describe('App', () => {
     window.innerWidth = 375
     await searchSolRing()
     const alpha = await screen.findByRole('button', { name: /^Limited Edition Alpha/ })
-    expect(alpha).toHaveTextContent('CardTrader —Not loaded')
-
-    await userEvent.click(screen.getByRole('button', { name: /^All \d+ printings/ }))
     await waitFor(() => expect(alpha).toHaveTextContent('CardTrader Not found on CardTrader'))
     expect(within(screen.getByRole('list')).getByRole('button', { name: /^Commander Legends/ })).toHaveTextContent('CardTrader Lowest€0.95')
   })
 
-  it('quick-checks the 20 printings with the lowest reference price first, and says how many were checked', async () => {
+  it('quick-checks the 20 printings with the lowest reference price by itself, and loads the rest on request', async () => {
     const many = Array.from({ length: 25 }, (_, index) => ({
       ...solRing.prints[1],
       id: `print-${index}`,
@@ -320,12 +349,12 @@ describe('App', () => {
     )
     await searchSolRing()
 
-    expect(
-      await screen.findByText('The quick check asks CardTrader about the 20 printings most likely to be cheapest, based on their reference price.'),
-    ).toBeInTheDocument()
-    // Cardmarket only orders the queue: no CardTrader loading text may suggest the prices come from it.
-    expect(screen.getByRole('group', { name: 'Load CardTrader prices:' })).not.toHaveTextContent(/Cardmarket/)
-    await userEvent.click(screen.getByRole('button', { name: 'Quick check: 20 printings (~25 s)' }))
+    // While it runs: the progress, Stop and what the quick check is. Cardmarket only orders the
+    // queue, so no CardTrader loading text names it.
+    expect(await screen.findByText(/^Loading CardTrader prices: \d+ of 20 printings…$/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Stop' })).toBeInTheDocument()
+    const note = screen.getByText('The quick check asks CardTrader about the 20 printings most likely to be cheapest, based on their reference price.')
+    expect(note.parentElement).not.toHaveTextContent(/Cardmarket/)
     // Nineteen requests in a row: more than the default 1 s on a slow CI machine.
     const queueTimeout = { timeout: 5000 }
     expect(
@@ -333,6 +362,8 @@ describe('App', () => {
     ).toBeInTheDocument()
     // Set 0 came from its price panel; the queue asked the next 19 in Cardmarket order and stopped.
     expect(requested).toEqual(many.slice(1, 20).map((print) => print.id))
+    expect(screen.getAllByText('Not loaded')).toHaveLength(5)
+    expect(screen.getByRole('group', { name: 'Load CardTrader prices:' })).not.toHaveTextContent(/Cardmarket/)
     expect(screen.getByRole('button', { name: 'All 25 printings (~10 s)' })).toBeInTheDocument()
 
     await userEvent.click(screen.getByRole('button', { name: 'All 25 printings (~10 s)' }))
@@ -344,11 +375,10 @@ describe('App', () => {
     server.use(http.get(`${API}/prints/print-lea/cardtrader/cheapest`, () => delay('infinite')))
     await searchSolRing()
     const table = await screen.findByRole('table')
-    await waitFor(() => expect(within(table).getByText('€0.95')).toBeInTheDocument())
 
-    await userEvent.click(screen.getByRole('button', { name: /^All \d+ printings/ }))
-    // Alpha never answers, so the progress stays on screen: Commander Legends came from the panel.
+    // The quick check started by itself. Alpha never answers, so the progress stays on screen.
     expect(await screen.findByText('Loading CardTrader prices: 1 of 2 printings…')).toBeInTheDocument()
+    expect(within(table).getByText('€0.95')).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Stop' }))
 
     expect(screen.queryByText(/Loading CardTrader prices/)).not.toBeInTheDocument()
@@ -356,16 +386,18 @@ describe('App', () => {
     expect(within(table).getByText('€0.95')).toBeInTheDocument()
   })
 
-  it('explains an empty CardTrader column when the server has no token', async () => {
+  it('asks nothing beyond the panel and explains the empty column when the server has no token', async () => {
+    const requested: string[] = []
     server.use(
-      http.get(`${API}/prints/:id/cardtrader*`, () =>
-        HttpResponse.json({ error: { code: 'cardtrader_not_configured', message: 'CardTrader prices are disabled.' } }, { status: 503 }),
-      ),
+      http.get(`${API}/prints/:id/cardtrader*`, ({ request }) => {
+        requested.push(new URL(request.url).pathname)
+        return HttpResponse.json({ error: { code: 'cardtrader_not_configured', message: 'CardTrader prices are disabled.' } }, { status: 503 })
+      }),
     )
     await searchSolRing()
-    await userEvent.click(await screen.findByRole('button', { name: /^All \d+ printings/ }))
 
     expect(await screen.findByText('CardTrader prices are disabled.', { selector: 'p[role=status]' })).toBeInTheDocument()
+    expect(requested).toEqual(['/api/prints/print-cmr/cardtrader'])
   })
 
   it('opens on the cheapest printing on Cardmarket, not the newest', async () => {

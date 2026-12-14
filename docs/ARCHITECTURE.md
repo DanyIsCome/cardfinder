@@ -54,17 +54,24 @@ for jitter, and 10 per second for Scryfall. Each request reserves the next free 
 the lock. A request that would wait more than 5 seconds gets a `503` instead of tying up a server
 thread. An upstream `429` gets the same answer. The UI then offers a retry.
 
-**CardTrader prices for every printing load only on request.** Sol Ring has 143 printings. Asking for
-all of them on every page view would keep CardTrader's API busy for over two minutes per visitor. So
-opening a card loads the offers of the selected printing only, through its price panel. The printings
-table offers two buttons: "Quick check: 20 printings" (about 20 seconds) or "All N printings". The quick
-check asks about the 20 printings with the lowest Cardmarket reference price, because the cheapest
-CardTrader offer is usually among them, and the summary says how many printings were checked. No text
-of the CardTrader loader names Cardmarket: the reference price only decides the order of the questions,
-and naming it there made users think the prices came from Cardmarket. A line under the buttons explains
-the choice instead. The queue asks for one printing at a time, so the throttle never has to refuse a request. It
-can be stopped. The selected printing's panel uses its own request and never waits behind the queue.
-Offers the panel already loaded fill their cell without a new request.
+**The quick check starts by itself; every printing loads only on request.** Sol Ring has 143
+printings. Asking for all of them on every page view would keep CardTrader's API busy for over two
+minutes per visitor. So opening a card loads the selected printing's offers through its price panel and
+starts the quick check: the 20 printings with the lowest Cardmarket reference price, because the
+cheapest CardTrader offer is usually among them. That is at most 20 automatic requests per card, one per
+second (about 20 seconds), and the server keeps each answer for an hour, so later visits cost no
+CardTrader requests. Until December 2026 it waited for a click. "All N printings" stays a button, and so does "Quick check" after
+a Stop. While the queue runs, the progress, a Stop button and a line explaining the quick check stay
+visible; the summary says how many printings were checked. No text of the CardTrader loader names
+Cardmarket: the reference price only decides the order of the questions, and naming it there made users
+think the prices came from Cardmarket.
+
+The queue asks for one printing at a time, so the throttle never has to refuse a request. The selected
+printing's panel uses its own request and never waits behind the queue. The selected printing is
+usually first in the queue too, since the page opens on the cheapest one: the queue then reuses the
+panel's offers, or joins its request still in flight (`fetchQuery` on the panel's key), instead of
+asking twice. A permanent error on the panel (no token) stops the queue before it sends anything.
+Opening another card unmounts the queue's queries, which aborts the printings still waiting.
 
 The table asks a lighter endpoint, `/api/prints/:scryfall_id/cardtrader/cheapest`, which returns only
 the cheapest offer and keeps it for an hour. Reopening a card within the hour fills the column without

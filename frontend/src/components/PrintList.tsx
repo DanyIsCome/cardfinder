@@ -150,8 +150,8 @@ function formatDuration(requests: number): string {
 
 const isDone = ({ loaded, size }: QueueProgress) => loaded === size
 
-// The CardTrader column fills only on request: a quick check of the printings with the lowest
-// reference price (a few seconds), or all of them (minutes). The reference price only picks which
+// The CardTrader column fills with a quick check of the printings with the lowest reference price,
+// started when the card opens (a few seconds), and with all of them only on request (minutes). The reference price only picks which
 // printings to ask first, so no text here names Cardmarket: the prices come from CardTrader. While loading: the progress and a Stop button.
 function CardtraderLoader({ column }: { column: CardtraderColumn }) {
   const { cheapest, all } = column.progress
@@ -166,13 +166,16 @@ function CardtraderLoader({ column }: { column: CardtraderColumn }) {
   const running = column.running && !isDone(column.progress[column.running]) ? column.progress[column.running] : null
   if (running) {
     return (
-      <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-1">
-        <p role="status" className="text-xs text-muted-foreground">
-          Loading CardTrader prices: {running.loaded} of {running.size} printings…
-        </p>
-        <Button variant="outline" size="xs" onClick={column.stop}>
-          Stop
-        </Button>
+      <div className="mb-3">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <p role="status" className="text-xs text-muted-foreground">
+            Loading CardTrader prices: {running.loaded} of {running.size} printings…
+          </p>
+          <Button variant="outline" size="xs" onClick={column.stop}>
+            Stop
+          </Button>
+        </div>
+        {column.running === 'cheapest' && <QuickCheckNote count={running.size} />}
       </div>
     )
   }
@@ -192,13 +195,16 @@ function CardtraderLoader({ column }: { column: CardtraderColumn }) {
           All {all.size} printings ({formatDuration(all.size - all.loaded)})
         </Button>
       </div>
-      {offerCheapest && (
-        <p className="mt-1 text-xs text-muted-foreground">
-          The quick check asks CardTrader about the {cheapest.size} printings most likely to be cheapest, based on their reference
-          price.
-        </p>
-      )}
+      {offerCheapest && <QuickCheckNote count={cheapest.size} />}
     </div>
+  )
+}
+
+function QuickCheckNote({ count }: { count: number }) {
+  return (
+    <p className="mt-1 text-xs text-muted-foreground">
+      The quick check asks CardTrader about the {count} printings most likely to be cheapest, based on their reference price.
+    </p>
   )
 }
 

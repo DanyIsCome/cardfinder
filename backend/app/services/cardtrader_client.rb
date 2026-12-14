@@ -92,11 +92,12 @@ class CardtraderClient
     end
   end
 
-  # "367|arcane signet". CardTrader names double-faced cards by their front face only.
+  # "367|arcane signet". Leading zeros are dropped ("001" = "1": CardTrader pads some sets) and
+  # double-faced cards go by their front face, as CardTrader names them.
   def number_key(collector_number, name)
     return if collector_number.blank? || name.blank?
 
-    "#{collector_number}|#{name.split(" // ").first.strip.downcase}"
+    "#{collector_number.to_s.sub(/\A0+(?=.)/, "")}|#{name.split(" // ").first.strip.downcase}"
   end
 
   def get(path, params = {}, read_timeout: HttpJson::TIMEOUT_SECONDS)

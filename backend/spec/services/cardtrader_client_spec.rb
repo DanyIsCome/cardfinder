@@ -69,6 +69,16 @@ RSpec.describe CardtraderClient do
         expect(client.blueprint_id_for(**arcane_signet, cardmarket_id: nil, name: "Arcane Signet // Back")).to eq(252913)
       end
 
+      # Real data: CardTrader writes Foundations: Starter Collection #1 as "001".
+      it "ignores leading zeros in collector numbers on both sides" do
+        stub_request(:get, "#{base}/blueprints/export").with(query: { expansion_id: "3916" })
+          .to_return(json_response("cardtrader_blueprints_fdns"))
+        by_number = { scryfall_id: "00000000-0000-0000-0000-000000000000", cardmarket_id: nil, name: "Arcane Signet" }
+
+        expect(client.blueprint_id_for(**by_number, set_code: "fdns", collector_number: "1")).to eq(308577)
+        expect(client.blueprint_id_for(**by_number, set_code: "cmm", collector_number: "0367")).to eq(252913)
+      end
+
       it "does not match a collector number whose name differs" do
         expect(client.blueprint_id_for(**arcane_signet, cardmarket_id: nil, name: "Sol Ring")).to be_nil
       end

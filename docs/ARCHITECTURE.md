@@ -36,7 +36,8 @@ blueprints carry a `scryfall_id`, but not all: in Commander Masters, 16 of 451 c
 `scryfall_id: null` (Arcane Signet #367 among them), while every one has its Cardmarket id and
 collector number. The lookup tries the keys from the most to the least exact, each one across all
 candidate expansions, so a weaker key never wins over an exact match in a sibling expansion. The name
-check uses the front face, because CardTrader names double-faced cards by their front face only.
+check uses the front face, because CardTrader names double-faced cards by their front face only. Collector numbers
+are compared without leading zeros, because CardTrader pads some sets ("001" for Scryfall's "1").
 
 **"Not found", not "not listed".** When no key matches, the UI says "Not found on CardTrader" and links
 to CardTrader's own search for the card. The match can miss a printing that CardTrader does sell (an

@@ -27,6 +27,7 @@ Cache lifetimes follow how fast each source changes (`Rails.cache`, memory store
 | Scryfall cards and prices | 6 h | Scryfall refreshes prices once a day |
 | CardTrader expansions and blueprints | 24 h | Catalog data, rarely changes |
 | CardTrader offers | 10 min | Real offers move, but `/marketplace/products` allows 1 request per second |
+| Cheapest CardTrader offer per printing | 1 h | The printings table needs it for every printing; reopening a card should cost no requests |
 
 For blueprints, only the `scryfall_id → blueprint_id` map is cached, which keeps large expansions small
 in memory.
@@ -39,17 +40,21 @@ thread. An upstream `429` gets the same answer. The UI then offers a retry.
 **CardTrader prices for every printing load only on request.** Sol Ring has 143 printings. Asking for
 all of them on every page view would keep CardTrader's API busy for over two minutes per visitor. So
 opening a card loads the offers of the selected printing only, through its price panel. The printings
-table shows a "Load CardTrader prices for all printings (~N min)" button. The queue then asks for one
-printing at a time, so the throttle never has to refuse a request. It starts from the cheapest on
-Cardmarket, so the likely best deals arrive first, and it can be stopped. The selected printing's panel
-uses its own request and never waits behind the queue. Offers the panel already loaded fill their cell
-without a new request.
+table offers two buttons: the 20 printings cheapest on Cardmarket (about 20 seconds), or all of them.
+The cheapest CardTrader offer is usually among those 20, and the summary says how many printings were
+checked. The queue asks for one printing at a time, so the throttle never has to refuse a request. It
+can be stopped. The selected printing's panel uses its own request and never waits behind the queue.
+Offers the panel already loaded fill their cell without a new request.
+
+The table asks a lighter endpoint, `/api/prints/:scryfall_id/cardtrader/cheapest`, which returns only
+the cheapest offer and keeps it for an hour. Reopening a card within the hour fills the column without
+calling CardTrader. The panel keeps the full offers with the 10-minute cache.
 
 **The default printing and the best price use Cardmarket.** The page opens on the printing with the
 lowest Cardmarket reference price, because that price arrives with the card. CardTrader prices arrive
 later, and they never change the selection under the user. The "Best price" summary adds the cheapest
-CardTrader offer once every printing is loaded. A minimum over part of the printings could point to the
-wrong one.
+CardTrader offer once the 20 cheapest on Cardmarket are loaded. Until every printing is, it says how
+many were checked, so a partial minimum is never presented as the overall one.
 
 ## Frontend
 

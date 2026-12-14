@@ -17,8 +17,8 @@ Cardmarket reference price, with links to buy on both. Rails API backend, React 
 - **The token stays on the server.** The Rails API is the only gateway to both upstream APIs. The
   browser never sees the personal CardTrader token.
 - **Light on CardTrader's API.** CardTrader allows 1 offers request per second. Opening a card asks for
-  one printing only. Prices for every printing load when the user asks for them, one printing at a
-  time, and the queue can be stopped.
+  one printing only. On request, the app loads the 20 printings cheapest on Cardmarket in about
+  20 seconds, or all of them. Each cheapest offer is cached for an hour.
 - **Best price first.** The page opens on the cheapest printing on Cardmarket. A summary above the
   printings links the cheapest printing of each source.
 - **No test calls a real API.** CI runs tests, linters, security audits and a Docker smoke test on
@@ -66,6 +66,7 @@ Browser (React) ──► Rails API ──► Scryfall   (cards, printings, Card
 | `GET /api/cards/autocomplete?q=` | Card name suggestions |
 | `GET /api/cards?name=` | A card with its paper printings and Cardmarket reference prices |
 | `GET /api/prints/:scryfall_id/cardtrader?language=it` | CardTrader offers for one printing, summarized; `language` is optional |
+| `GET /api/prints/:scryfall_id/cardtrader/cheapest` | Only the cheapest CardTrader offer, cached for an hour |
 
 Errors share one shape, `{ "error": { "code": "...", "message": "..." } }`. A printing that is not on
 CardTrader is not an error: the offers endpoint returns `{ "data": null }`.
@@ -84,12 +85,13 @@ Caching, rate limits and the other design choices are explained in
 
 ## Known limitations
 
-- **Loading every CardTrader price takes minutes.** Sol Ring has 143 printings, about two and a half
-  minutes. The first visit to an expansion takes longer, because its catalog is downloaded. Each open
-  page runs its own queue, so several users share the same server throttle.
-- **The default printing and the Cardmarket best price use the daily reference price.** The cheapest
-  printing on Cardmarket may not be the cheapest on CardTrader. The CardTrader best price appears once
-  every printing is loaded.
+- **The quick option checks 20 printings.** The cheapest CardTrader offer is usually among the 20
+  printings cheapest on Cardmarket, but not always. The summary says how many printings were checked,
+  and "All N printings" loads the rest: about two and a half minutes for Sol Ring's 143.
+- **The first load is slower.** The first visit to an expansion downloads its catalog. Each open page
+  runs its own queue, so several users share the same server throttle.
+- **The default printing uses the daily reference price.** The cheapest printing on Cardmarket may not
+  be the cheapest on CardTrader.
 - **Expansion matching relies on set codes.** A printing that CardTrader files under an unrelated code
   shows "Not listed" even if it is sold there.
 - **Cache and throttle are per process.** Correct for a single process. Several Puma workers or hosts

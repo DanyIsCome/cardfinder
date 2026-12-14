@@ -18,11 +18,10 @@ Cardmarket reference price, with links to buy on both. Rails API backend, React 
   browser never sees the personal CardTrader token.
 - **Light on CardTrader's API.** CardTrader allows 1 offers request per second. Opening a card asks for
   one printing only. On request, the app loads the 20 printings cheapest on Cardmarket in about
-  20 seconds, or all of them. Each cheapest offer is cached for an hour.
+  20 seconds, or all of them.
 - **Best price first.** The page opens on the cheapest printing on Cardmarket. A summary above the
   printings links the cheapest printing of each source.
-- **No test calls a real API.** CI runs tests, linters, security audits and a Docker smoke test on
-  every push.
+- **No test calls a real API**, and CI runs every check on every push.
 
 **Tech stack:** Ruby 4.0 · Rails 8.1 (API only) · Puma 8.2 · RSpec 3.13 · React 19 · TypeScript 7.0 ·
 Vite 8 · TanStack Query 5 · Tailwind CSS 4 · shadcn/ui · Vitest 5 · Node 24 · Docker Compose · nginx 1.29
@@ -102,14 +101,13 @@ Caching, rate limits and the other design choices are explained in
 
 ## Next steps
 
-- A shared cache and a distributed throttle, with a background job that loads CardTrader minimum prices
-  for all users. The full column would then be ready on the first visit.
+- A shared cache, a distributed throttle and a background job that preloads CardTrader prices, so the
+  full column is ready on the first visit.
 - A lookup table for CardTrader expansions whose codes differ from Scryfall's.
 - Condition and foil filters, and sorting offers by seller country to account for shipping.
 - Contract tests recorded with VCR, to catch upstream schema changes.
 - A Playwright end-to-end test of the main flow in CI.
-- TCGplayer prices in USD. Scryfall already provides them, so only a currency label is needed to keep
-  USD and EUR apart.
+- TCGplayer prices in USD, which Scryfall already provides.
 - Affiliate links, with offers always ranked by price and never by commission.
 
 ## Legal

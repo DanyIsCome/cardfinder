@@ -84,7 +84,8 @@ export const fetchCard = (name: string, signal?: AbortSignal) =>
   getData<Card>(`/api/cards?name=${encodeURIComponent(name)}`, signal)
 
 // language: a CardTrader language code ("en", "it"…), or null for every language.
+// Resolves to null when the printing is not on CardTrader.
 export function fetchCardtraderOffers(printId: string, language: string | null, signal?: AbortSignal) {
   const query = language ? `?language=${encodeURIComponent(language)}` : ''
-  return getData<CardtraderOffers>(`/api/prints/${encodeURIComponent(printId)}/cardtrader${query}`, signal)
+  return getData<CardtraderOffers | null>(`/api/prints/${encodeURIComponent(printId)}/cardtrader${query}`, signal)
 }

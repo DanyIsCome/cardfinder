@@ -72,9 +72,8 @@ export const handlers = [
       data: new URL(request.url).searchParams.get('language') === 'en' ? cmrOffersEnglish : cmrOffers,
     }),
   ),
-  http.get(`${API}/prints/print-lea/cardtrader`, () =>
-    HttpResponse.json({ error: { code: 'not_on_cardtrader', message: 'Not found' } }, { status: 404 }),
-  ),
+  // Not on CardTrader: an expected answer, not an error.
+  http.get(`${API}/prints/print-lea/cardtrader`, () => HttpResponse.json({ data: null })),
 ]
 
 export const server = setupServer(...handlers)

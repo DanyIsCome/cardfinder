@@ -45,11 +45,13 @@ RSpec.describe "CardTrader prices API" do
       expect(response.body).not_to include("server-secret")
     end
 
-    it "returns 404 when the printing is not on CardTrader" do
+    # An expected answer, not an error: a 404 would show up red in the browser console for every
+    # printing the printings table asks about.
+    it "returns data: null when the printing is not on CardTrader" do
       stub_request(:get, "#{ct}/blueprints/export").with(query: { expansion_id: "1001" }).to_return(status: 200, body: "[]")
       get path
-      expect(response).to have_http_status(:not_found)
-      expect(response.parsed_body.dig("error", "code")).to eq("not_on_cardtrader")
+      expect(response).to have_http_status(:ok)
+      expect(response.parsed_body).to eq("data" => nil)
     end
 
     it "returns 503 with Retry-After when CardTrader rate limits us" do

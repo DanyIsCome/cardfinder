@@ -88,7 +88,8 @@ Browser (React) ──► Rails API ──► Scryfall   (cards, printings, Card
 | `GET /api/prints/:scryfall_id/cardtrader?language=it` | CardTrader offers for one printing, summarized; `language` is optional |
 
 Errors share one shape, `{ "error": { "code": "...", "message": "..." } }`, so the UI can react to
-specific cases (`cardtrader_not_configured`, `not_on_cardtrader`, `rate_limited`, …).
+specific cases (`cardtrader_not_configured`, `rate_limited`, …). A printing that is not on CardTrader is
+not an error: its offers endpoint returns `{ "data": null }`, so the browser console stays clean.
 
 **Linking the two worlds.** Scryfall identifies a printing by `scryfall_id` and set code. CardTrader
 organizes its catalog in *expansions* and *blueprints*, and every blueprint carries the `scryfall_id`

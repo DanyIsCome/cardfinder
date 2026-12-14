@@ -15,7 +15,8 @@ module Api
       # The set code comes from Scryfall, not from the client, so it can be trusted.
       set_code = ScryfallClient.new.card(scryfall_id).fetch("set")
       blueprint_id = cardtrader.blueprint_id_for(scryfall_id:, set_code:)
-      return render_error(:not_on_cardtrader, "This printing was not found on CardTrader.", :not_found) unless blueprint_id
+      # Not on CardTrader is an expected answer, not an error: data is null.
+      return render json: { data: nil } unless blueprint_id
 
       render json: {
         data: {

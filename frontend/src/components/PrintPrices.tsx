@@ -124,6 +124,7 @@ function CardtraderPanel({ printId, language, onLanguageChange }: LanguageFilter
     >
       {isPending && <OffersSkeleton />}
       {error && <CardtraderError error={error} onRetry={() => refetch()} isRetrying={isRefetching} />}
+      {data === null && <p className="text-muted-foreground">This printing is not listed on CardTrader.</p>}
       {data && <CardtraderOffersView offers={data} language={language} onLanguageChange={onLanguageChange} />}
     </Panel>
   )
@@ -149,9 +150,6 @@ interface CardtraderErrorProps {
 
 function CardtraderError({ error, onRetry, isRetrying }: CardtraderErrorProps) {
   const code = error instanceof ApiError ? error.code : 'unknown'
-  if (code === 'not_on_cardtrader') {
-    return <p className="text-muted-foreground">This printing is not listed on CardTrader.</p>
-  }
   if (code === 'cardtrader_not_configured') {
     return (
       <p className="text-muted-foreground">

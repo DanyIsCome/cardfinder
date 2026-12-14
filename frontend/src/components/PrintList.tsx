@@ -91,10 +91,10 @@ export function PrintList({ prints, selectedId, onSelect }: PrintListProps) {
           </ToggleGroupItem>
         </ToggleGroup>
       </div>
-      {/* The table sorts from its headers; the cards and the grid need a control of their own. */}
-      {!isTable && <SortControl sort={sort} onSort={onSort} />}
       <BestPrice prints={prints} column={cardtrader} onSelect={onSelect} />
       <CardtraderLoader column={cardtrader} total={prints.length} />
+      {/* The table sorts from its headers; the cards and the grid need a control of their own. */}
+      {!isTable && <SortControl sort={sort} onSort={onSort} />}
       {isTable && (
         <PrintTable prints={sorted} prices={prices} selectedId={selectedId} onSelect={onSelect} sort={sort} onSort={onSort} />
       )}

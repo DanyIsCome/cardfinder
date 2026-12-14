@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { ApiError, fetchCard } from '../api.ts'
+import { cheapestPrint } from '../printSort.ts'
 import { CardNotFound } from './CardNotFound.tsx'
 import { PrintList } from './PrintList.tsx'
 import { PrintPrices } from './PrintPrices.tsx'
@@ -41,11 +42,11 @@ export function CardView({ cardName, onNavigate }: CardViewProps) {
     )
   }
 
-  // Default: newest printing that has a price (brand-new promos often have none yet).
+  // Default: the cheapest printing on Cardmarket, so the page opens on the best price. Only the
+  // Cardmarket reference decides it: it arrives with the card, while CardTrader prices load later
+  // and must not switch the printing under the user. Without any price: the newest printing.
   const selected =
-    card.prints.find((print) => print.id === selectedId) ??
-    card.prints.find((print) => print.cardmarket.eur || print.cardmarket.eur_foil) ??
-    card.prints[0]
+    card.prints.find((print) => print.id === selectedId) ?? cheapestPrint(card.prints, 'eur') ?? card.prints[0]
 
   return (
     // Mobile: a small image next to the name and printing, so the prices show on the first screen.

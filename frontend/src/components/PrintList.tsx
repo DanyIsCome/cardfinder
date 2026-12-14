@@ -5,6 +5,7 @@ import type { Print } from '../api.ts'
 import { formatCents, formatEuroString } from '../format.ts'
 import {
   cardmarketPrice,
+  cheapestPrint,
   DEFAULT_SORT,
   isLowestPrice,
   lowestPrices,
@@ -92,6 +93,7 @@ export function PrintList({ prints, selectedId, onSelect }: PrintListProps) {
       </div>
       {/* The table sorts from its headers; the cards and the grid need a control of their own. */}
       {!isTable && <SortControl sort={sort} onSort={onSort} />}
+      <BestPrice prints={prints} column={cardtrader} onSelect={onSelect} />
       <CardtraderLoader column={cardtrader} total={prints.length} />
       {isTable && (
         <PrintTable prints={sorted} prices={prices} selectedId={selectedId} onSelect={onSelect} sort={sort} onSort={onSort} />
@@ -105,6 +107,36 @@ export function PrintList({ prints, selectedId, onSelect }: PrintListProps) {
 // "Lowest" pill: the primary colour stays visible on selected rows, which use the secondary one.
 function LowestPill({ label = 'Lowest' }: { label?: string }) {
   return <Badge className="h-4 px-1.5 text-[0.625rem]">{label}</Badge>
+}
+
+// The cheapest printing of each source, one click from its prices. CardTrader joins only once
+// every printing is loaded: a minimum over part of them could point to the wrong one.
+function BestPrice({ prints, column, onSelect }: { prints: Print[]; column: CardtraderColumn; onSelect: (printId: string) => void }) {
+  const cardmarket = cheapestPrint(prints, 'eur')
+  const cardmarketAmount = cardmarket && cardmarketPrice(cardmarket)
+  const cardtrader = column.isComplete ? cheapestPrint(prints, 'cardtrader', column.cents) : null
+  const cardtraderCents = cardtrader && column.cents[cardtrader.id]
+  if (!cardmarket && !cardtrader) return null
+
+  const buttonClass =
+    'rounded-lg bg-secondary px-3 py-1.5 text-left text-secondary-foreground hover:bg-secondary/70 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none'
+  return (
+    <div className="mb-3 flex flex-wrap items-center gap-2 text-sm">
+      <span className="font-medium">Best price:</span>
+      {cardmarket && cardmarketAmount && (
+        <button type="button" onClick={() => onSelect(cardmarket.id)} className={buttonClass}>
+          {cardmarket.set_name} · <span className="font-semibold tabular-nums">{formatEuroString(cardmarketAmount.amount)}</span>{' '}
+          <span className="text-muted-foreground">(Cardmarket ref.{cardmarketAmount.foil ? ', foil' : ''})</span>
+        </button>
+      )}
+      {cardtrader && cardtraderCents != null && (
+        <button type="button" onClick={() => onSelect(cardtrader.id)} className={buttonClass}>
+          {cardtrader.set_name} · <span className="font-semibold tabular-nums">{formatCents(cardtraderCents, column.currency)}</span>{' '}
+          <span className="text-muted-foreground">on CardTrader</span>
+        </button>
+      )}
+    </div>
+  )
 }
 
 // The CardTrader column fills only on request: a button with the expected time, then the

@@ -75,3 +75,10 @@ export function isLowestPrice(print: Print, key: PriceKey, lowest: LowestPrices,
   const price = priceOf(print, key, cardtrader)
   return price !== null && price === lowest[key]
 }
+
+// The printing with the lowest price in a column, or null when none has one. Ties: the first
+// in Scryfall order (the newest), since the sort is stable.
+export function cheapestPrint(prints: readonly Print[], key: PriceKey, cardtrader: CardtraderPrices = {}): Print | null {
+  const [first] = sortPrints(prints, { key, direction: 'ascending' }, cardtrader)
+  return first && priceOf(first, key, cardtrader) !== null ? first : null
+}

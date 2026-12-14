@@ -28,7 +28,7 @@ describe('App', () => {
     )
   })
 
-  it('shows a card, its printings and both prices for the newest printing', async () => {
+  it('shows a card, its printings and both prices for the cheapest printing', async () => {
     await searchSolRing()
 
     expect(await screen.findByRole('heading', { name: 'Sol Ring' })).toBeInTheDocument()
@@ -276,7 +276,7 @@ describe('App', () => {
 
     await userEvent.click(screen.getByRole('button', { name: /Load CardTrader prices for all printings/ }))
     await waitFor(() => expect(alpha).toHaveTextContent('CardTrader Not listed'))
-    expect(screen.getByRole('button', { name: /^Commander Legends/ })).toHaveTextContent('CardTrader Lowest€0.95')
+    expect(within(screen.getByRole('list')).getByRole('button', { name: /^Commander Legends/ })).toHaveTextContent('CardTrader Lowest€0.95')
   })
 
   it('stops loading CardTrader prices on request', async () => {
@@ -305,6 +305,41 @@ describe('App', () => {
     expect(await screen.findByText('CardTrader prices are disabled.', { selector: 'p[role=status]' })).toBeInTheDocument()
   })
 
+  it('opens on the cheapest printing on Cardmarket, not the newest', async () => {
+    const newest = { ...solRing.prints[0], id: 'print-new', set_name: 'Brand New Set', released_at: '2026-01-01', cardmarket: { eur: '9.00', eur_foil: null, url: null } }
+    server.use(http.get(`${API}/cards`, () => HttpResponse.json({ data: { ...solRing, prints: [newest, ...solRing.prints] } })))
+    await searchSolRing()
+
+    expect(await screen.findByRole('region', { name: 'Prices for Commander Legends' })).toBeInTheDocument()
+  })
+
+  it('opens on the newest printing when no printing has a Cardmarket price', async () => {
+    const unpriced = solRing.prints.map((print) => ({ ...print, cardmarket: { eur: null, eur_foil: null, url: null } }))
+    server.use(http.get(`${API}/cards`, () => HttpResponse.json({ data: { ...solRing, prints: [...unpriced].reverse() } })))
+    await searchSolRing()
+
+    expect(await screen.findByRole('region', { name: 'Prices for Limited Edition Alpha' })).toBeInTheDocument()
+  })
+
+  it('sums up the best price of each source and selects its printing on click', async () => {
+    await searchSolRing()
+    await screen.findByRole('region', { name: 'Prices for Commander Legends' })
+    expect(screen.queryByRole('button', { name: /on CardTrader$/ })).not.toBeInTheDocument()
+
+    // Opening Alpha loads its offers (not listed): every printing is known, so CardTrader joins the
+    // summary, and the selection stays where the user put it.
+    await userEvent.click(screen.getByRole('button', { name: 'Limited Edition Alpha' }))
+    const cardtraderBest = await screen.findByRole('button', { name: 'Commander Legends · €0.95 on CardTrader' })
+    expect(screen.getByRole('region', { name: 'Prices for Limited Edition Alpha' })).toBeInTheDocument()
+
+    await userEvent.click(cardtraderBest)
+    expect(screen.getByRole('region', { name: 'Prices for Commander Legends' })).toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Limited Edition Alpha' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Commander Legends · €1.20 (Cardmarket ref.)' }))
+    expect(screen.getByRole('region', { name: 'Prices for Commander Legends' })).toBeInTheDocument()
+  })
+
   it('shows the printings as a grid of images and selects one from it', async () => {
     await searchSolRing()
     await screen.findByRole('heading', { name: 'Sol Ring' })
@@ -312,15 +347,16 @@ describe('App', () => {
     await userEvent.click(screen.getByRole('radio', { name: 'Grid' }))
 
     const printings = screen.getByRole('region', { name: /Printings/ })
-    const commanderLegends = within(printings).getByRole('button', { name: /^Commander Legends/ })
+    const grid = within(printings).getByRole('list')
+    const commanderLegends = within(grid).getByRole('button', { name: /^Commander Legends/ })
     // The thumbnail is decorative (alt=""): the set name names the button.
     expect(commanderLegends.querySelector('img')).toHaveAttribute('src', 'https://cards.scryfall.io/small/sol-ring-cmr.jpg')
     expect(within(printings).queryByRole('table')).not.toBeInTheDocument()
 
-    await userEvent.click(within(printings).getByRole('button', { name: /Limited Edition Alpha/ }))
+    await userEvent.click(within(grid).getByRole('button', { name: /Limited Edition Alpha/ }))
 
     expect(screen.getByRole('region', { name: 'Prices for Limited Edition Alpha' })).toBeInTheDocument()
-    expect(within(printings).getByRole('button', { name: /Limited Edition Alpha/ })).toHaveAttribute(
+    expect(within(grid).getByRole('button', { name: /Limited Edition Alpha/ })).toHaveAttribute(
       'aria-pressed',
       'true',
     )

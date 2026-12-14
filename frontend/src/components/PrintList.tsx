@@ -4,6 +4,7 @@ import { ArrowDown, ArrowUp, ArrowUpDown, LayoutGrid, List } from 'lucide-react'
 import type { Print } from '../api.ts'
 import { formatCents, formatEuroString } from '../format.ts'
 import {
+  cardmarketPrice,
   DEFAULT_SORT,
   isLowestPrice,
   lowestPrices,
@@ -117,8 +118,19 @@ function CardtraderStatus({ column, total }: { column: CardtraderColumn; total: 
   )
 }
 
-function formatPrice(print: Print, key: PriceKey, cardtrader: CardtraderColumn): string {
-  if (key === 'eur') return formatEuroString(print.cardmarket.eur) ?? '—'
+// Cardmarket reference, marked "foil" when it is the foil price (no non-foil one exists).
+function CardmarketAmount({ print }: { print: Print }) {
+  const price = cardmarketPrice(print)
+  if (!price) return <span>—</span>
+  return (
+    <span>
+      {formatEuroString(price.amount)}
+      {price.foil && <span className="ml-1 text-xs font-normal text-muted-foreground">foil</span>}
+    </span>
+  )
+}
+
+function formatCardtrader(print: Print, cardtrader: CardtraderColumn): string {
   const cents = cardtrader.cents[print.id]
   if (cents === undefined) return cardtrader.error ? '—' : '…'
   return cents === null ? '—' : formatCents(cents, cardtrader.currency)
@@ -129,7 +141,7 @@ function Price({ print, priceKey, prices }: { print: Print; priceKey: PriceKey; 
   return (
     <span className="inline-flex items-baseline gap-1.5">
       {isLowestPrice(print, priceKey, prices.lowest, prices.cardtrader.cents) && <LowestPill />}
-      <span>{formatPrice(print, priceKey, prices.cardtrader)}</span>
+      {priceKey === 'eur' ? <CardmarketAmount print={print} /> : <span>{formatCardtrader(print, prices.cardtrader)}</span>}
     </span>
   )
 }
@@ -293,7 +305,6 @@ function PrintGrid({ prints, prices, selectedId, onSelect }: RowsProps) {
     <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">
       {prints.map((print) => {
         const isSelected = print.id === selectedId
-        const price = formatEuroString(print.cardmarket.eur) ?? formatEuroString(print.cardmarket.eur_foil)
         // One price per thumbnail, so the pills say which column they belong to.
         const pills = [
           isLowestPrice(print, 'eur', prices.lowest, prices.cardtrader.cents) && 'Lowest Cardmarket',
@@ -337,7 +348,9 @@ function PrintGrid({ prints, prices, selectedId, onSelect }: RowsProps) {
                 <span className="uppercase">
                   {print.set_code} · #{print.collector_number}
                 </span>
-                <span className="font-medium text-foreground tabular-nums">{price ?? '—'}</span>
+                <span className="font-medium text-foreground tabular-nums">
+                  <CardmarketAmount print={print} />
+                </span>
               </span>
             </button>
           </li>

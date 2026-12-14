@@ -13,10 +13,19 @@ export interface PrintSort {
 // Scryfall's own order: newest printing first.
 export const DEFAULT_SORT: PrintSort = { key: 'released', direction: 'descending' }
 
-// Cardmarket: the non-foil reference price (Scryfall). CardTrader: the cheapest live offer.
+// The Cardmarket reference shown for a printing: non-foil, or foil when Scryfall has only that
+// (foil-only Secret Lair drops and promos). Sorting and the "Lowest" pill use this same value.
+export function cardmarketPrice(print: Print): { amount: string; foil: boolean } | null {
+  const { eur, eur_foil } = print.cardmarket
+  if (eur !== null) return { amount: eur, foil: false }
+  return eur_foil === null ? null : { amount: eur_foil, foil: true }
+}
+
+// Cardmarket: the reference price above (Scryfall). CardTrader: the cheapest live offer.
 export function priceOf(print: Print, key: PriceKey, cardtrader: CardtraderPrices): number | null {
   if (key === 'cardtrader') return cardtrader[print.id] ?? null
-  return print.cardmarket.eur === null ? null : Number(print.cardmarket.eur)
+  const price = cardmarketPrice(print)
+  return price === null ? null : Number(price.amount)
 }
 
 function sortValue(print: Print, key: SortKey, cardtrader: CardtraderPrices): string | number | null {

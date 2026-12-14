@@ -183,6 +183,24 @@ describe('App', () => {
     expect(screen.getByRole('region', { name: 'Prices for Limited Edition Alpha' })).toBeInTheDocument()
   })
 
+  it('shows the foil Cardmarket price, marked as foil, when a printing has no non-foil price', async () => {
+    const secretLair = {
+      ...solRing.prints[1],
+      id: 'print-sld',
+      set_name: 'Secret Lair Drop',
+      cardmarket: { eur: null, eur_foil: '38.36', url: null },
+    }
+    server.use(http.get(`${API}/cards`, () => HttpResponse.json({ data: { ...solRing, prints: [...solRing.prints, secretLair] } })))
+    await searchSolRing()
+    const table = await screen.findByRole('table')
+
+    const row = within(table).getByRole('button', { name: 'Secret Lair Drop' }).closest('tr')
+    expect(row).toHaveTextContent('€38.36foil')
+    await userEvent.click(within(table).getByRole('button', { name: 'Cardmarket' }))
+    const order = within(table).getAllByRole('row').slice(1).map((r) => within(r).getAllByRole('button')[0].textContent)
+    expect(order).toEqual(['Commander Legends', 'Secret Lair Drop', 'Limited Edition Alpha'])
+  })
+
   it('fills a CardTrader column one printing at a time and marks the lowest price of each column', async () => {
     await searchSolRing()
     const table = await screen.findByRole('table')

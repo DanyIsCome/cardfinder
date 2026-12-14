@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Print } from './api.ts'
-import { DEFAULT_SORT, isLowestPrice, lowestPrices, nextSort, sortPrints } from './printSort.ts'
+import { cardmarketPrice, DEFAULT_SORT, isLowestPrice, lowestPrices, nextSort, sortPrints } from './printSort.ts'
 
 function print(id: string, released_at: string, eur: string | null, eur_foil: string | null = null): Print {
   return {
@@ -29,12 +29,16 @@ const ids = (list: Print[]) => list.map((p) => p.id)
 const cardtrader = { new: 300, mid: null, old: 120, twin: undefined }
 
 describe('sortPrints', () => {
-  it('sorts by Cardmarket reference price, cheapest first, numerically', () => {
-    expect(ids(sortPrints(prints, { key: 'eur', direction: 'ascending' }))).toEqual(['mid', 'twin', 'old', 'new'])
+  it('sorts by Cardmarket reference price, cheapest first, numerically, with the foil price as fallback', () => {
+    // 'new' has only a foil price (9.00): it sorts by that, between 2.50 and 10.00.
+    expect(ids(sortPrints(prints, { key: 'eur', direction: 'ascending' }))).toEqual(['mid', 'twin', 'new', 'old'])
+    expect(ids(sortPrints(prints, { key: 'eur', direction: 'descending' }))).toEqual(['old', 'new', 'mid', 'twin'])
   })
 
   it('keeps printings without a price at the bottom in both directions', () => {
-    expect(ids(sortPrints(prints, { key: 'eur', direction: 'descending' }))).toEqual(['old', 'mid', 'twin', 'new'])
+    const withUnpriced = [...prints, print('none', '2000-01-01', null)]
+    expect(ids(sortPrints(withUnpriced, { key: 'eur', direction: 'ascending' })).at(-1)).toBe('none')
+    expect(ids(sortPrints(withUnpriced, { key: 'eur', direction: 'descending' })).at(-1)).toBe('none')
   })
 
   it('sorts by the cheapest CardTrader offer, with missing and loading prices last', () => {
@@ -51,6 +55,14 @@ describe('sortPrints', () => {
     const copy = [...prints]
     sortPrints(prints, { key: 'eur', direction: 'ascending' })
     expect(prints).toEqual(copy)
+  })
+})
+
+describe('cardmarketPrice', () => {
+  it('prefers the non-foil price, falls back to the foil one, and marks it', () => {
+    expect(cardmarketPrice(prints[2])).toEqual({ amount: '10.00', foil: false })
+    expect(cardmarketPrice(prints[0])).toEqual({ amount: '9.00', foil: true })
+    expect(cardmarketPrice(print('none', '2000-01-01', null))).toBeNull()
   })
 })
 

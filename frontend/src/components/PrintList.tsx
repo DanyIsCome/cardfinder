@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import type { ReactNode } from 'react'
 import { ArrowDown, ArrowUp, ArrowUpDown, LayoutGrid, List, LoaderCircle } from 'lucide-react'
-import type { Print } from '../api.ts'
+import { cardtraderSearchUrl, type Print } from '../api.ts'
 import { formatCents, formatEuroString } from '../format.ts'
 import {
   cardmarketPrice,
@@ -37,16 +37,19 @@ const SORT_LABELS: Record<SortKey, string> = {
 
 interface PrintListProps {
   prints: Print[]
+  cardName: string
   selectedId: string | undefined
   onSelect: (printId: string) => void
 }
 
 // Prices shared by every row: the lowest of each column and the CardTrader column itself.
-interface RowsProps extends PrintListProps {
+interface RowsProps extends Omit<PrintListProps, 'cardName'> {
   prices: RowPrices
 }
 
 interface RowPrices {
+  // For the CardTrader search linked from "Not found" cells.
+  cardName: string
   lowest: LowestPrices
   cardtrader: CardtraderColumn
 }
@@ -57,13 +60,17 @@ interface SortProps {
 }
 
 // Every printing of the card, as a table or as a grid of thumbnails, in one shared order.
-export function PrintList({ prints, selectedId, onSelect }: PrintListProps) {
+export function PrintList({ prints, cardName, selectedId, onSelect }: PrintListProps) {
   const [view, setView] = useState<View>('list')
   const [sort, setSort] = useState<PrintSort>(DEFAULT_SORT)
   const cardtrader = useCardtraderPrices(prints)
   const sorted = sortPrints(prints, sort, cardtrader.cents)
   // CardTrader joins the minimum once the printings cheapest on Cardmarket are all loaded.
-  const prices = { lowest: lowestPrices(prints, isDone(cardtrader.progress.cheapest) ? cardtrader.cents : {}), cardtrader }
+  const prices = {
+    lowest: lowestPrices(prints, isDone(cardtrader.progress.cheapest) ? cardtrader.cents : {}),
+    cardtrader,
+    cardName,
+  }
   const onSort = (key: SortKey) => setSort((current) => nextSort(current, key))
   const isWide = useMediaQuery(TABLE_MIN_WIDTH)
   const isTable = view === 'list' && isWide
@@ -110,7 +117,7 @@ function LowestPill({ label = 'Lowest' }: { label?: string }) {
 }
 
 // The cheapest printing of each source, one click from its prices. CardTrader joins once the
-// printings cheapest on Cardmarket are loaded; until every printing is, it says how many were checked.
+// quick check is done; until every printing is, it says how many were checked.
 function BestPrice({ prints, column, onSelect }: { prints: Print[]; column: CardtraderColumn; onSelect: (printId: string) => void }) {
   const cardmarket = cheapestPrint(prints, 'eur')
   const cardmarketAmount = cardmarket && cardmarketPrice(cardmarket)
@@ -150,8 +157,9 @@ function formatDuration(requests: number): string {
 
 const isDone = ({ loaded, size }: QueueProgress) => loaded === size
 
-// The CardTrader column fills only on request: the printings cheapest on Cardmarket first (a few
-// seconds), or all of them (minutes). While loading: the progress and a Stop button.
+// The CardTrader column fills only on request: a quick check of the printings with the lowest
+// reference price (a few seconds), or all of them (minutes). The reference price only picks which
+// printings to ask first, so no text here names Cardmarket: the prices come from CardTrader. While loading: the progress and a Stop button.
 function CardtraderLoader({ column }: { column: CardtraderColumn }) {
   const { cheapest, all } = column.progress
   if (column.error) {
@@ -177,18 +185,26 @@ function CardtraderLoader({ column }: { column: CardtraderColumn }) {
   }
   const offerCheapest = !isDone(cheapest) && cheapest.size < all.size
   return (
-    <div role="group" aria-labelledby="cardtrader-load-label" className="mb-3 flex flex-wrap items-center gap-2 text-sm">
-      <span id="cardtrader-load-label" className="text-muted-foreground">
-        Load CardTrader prices:
-      </span>
-      {offerCheapest && (
-        <Button variant="outline" size="sm" onClick={() => column.start('cheapest')}>
-          {cheapest.size} cheapest on Cardmarket ({formatDuration(cheapest.size - cheapest.loaded)})
+    <div role="group" aria-labelledby="cardtrader-load-label" className="mb-3 text-sm">
+      <div className="flex flex-wrap items-center gap-2">
+        <span id="cardtrader-load-label" className="text-muted-foreground">
+          Load CardTrader prices:
+        </span>
+        {offerCheapest && (
+          <Button variant="outline" size="sm" onClick={() => column.start('cheapest')}>
+            Quick check: {cheapest.size} printings ({formatDuration(cheapest.size - cheapest.loaded)})
+          </Button>
+        )}
+        <Button variant={offerCheapest ? 'ghost' : 'outline'} size="sm" onClick={() => column.start('all')}>
+          All {all.size} printings ({formatDuration(all.size - all.loaded)})
         </Button>
+      </div>
+      {offerCheapest && (
+        <p className="mt-1 text-xs text-muted-foreground">
+          The quick check asks CardTrader about the {cheapest.size} printings most likely to be cheapest, based on their reference
+          price.
+        </p>
       )}
-      <Button variant={offerCheapest ? 'ghost' : 'outline'} size="sm" onClick={() => column.start('all')}>
-        All {all.size} printings ({formatDuration(all.size - all.loaded)})
-      </Button>
     </div>
   )
 }
@@ -205,11 +221,32 @@ function CardmarketAmount({ print }: { print: Print }) {
   )
 }
 
-const CELL_LABELS = { not_listed: 'Not listed', no_offers: 'No offers', failed: 'Unavailable' } as const
+const CELL_LABELS = { not_found: 'Not found', no_offers: 'No offers', failed: 'Unavailable' } as const
+
+interface CardtraderAmountProps {
+  print: Print
+  column: CardtraderColumn
+  // Set where a link may go: "Not found" then links to the CardTrader search. Not inside the
+  // narrow-screen cards, which are buttons.
+  searchName?: string
+}
 
 // One distinct, readable state per cell, also for screen readers.
-function CardtraderAmount({ print, column }: { print: Print; column: CardtraderColumn }) {
+function CardtraderAmount({ print, column, searchName }: CardtraderAmountProps) {
   const cell = column.cells[print.id]
+  if (cell.status === 'not_found' && searchName) {
+    return (
+      <a
+        href={cardtraderSearchUrl(searchName)}
+        target="_blank"
+        rel="noopener noreferrer"
+        aria-label={`Not found on CardTrader: search for ${searchName}`}
+        className="text-xs font-normal text-muted-foreground underline underline-offset-4 hover:text-foreground"
+      >
+        Not found
+      </a>
+    )
+  }
   switch (cell.status) {
     case 'price':
       return <span>{formatCents(cell.cents, column.currency)}</span>
@@ -233,11 +270,11 @@ function CardtraderAmount({ print, column }: { print: Print; column: CardtraderC
 }
 
 // A price with its pill when it is the lowest of its column.
-function Price({ print, priceKey, prices }: { print: Print; priceKey: PriceKey; prices: RowPrices }) {
+function Price({ print, priceKey, prices, linkNotFound = false }: { print: Print; priceKey: PriceKey; prices: RowPrices; linkNotFound?: boolean }) {
   return (
     <span className="inline-flex items-baseline gap-1.5">
       {isLowestPrice(print, priceKey, prices.lowest, prices.cardtrader.cents) && <LowestPill />}
-      {priceKey === 'eur' ? <CardmarketAmount print={print} /> : <CardtraderAmount print={print} column={prices.cardtrader} />}
+      {priceKey === 'eur' ? <CardmarketAmount print={print} /> : <CardtraderAmount print={print} column={prices.cardtrader} searchName={linkNotFound ? prices.cardName : undefined} />}
     </span>
   )
 }
@@ -345,7 +382,7 @@ function PrintTable({ prints, prices, selectedId, onSelect, sort, onSort }: Rows
                   <Price print={print} priceKey="eur" prices={prices} />
                 </TableCell>
                 <TableCell className="px-3 text-right tabular-nums">
-                  <Price print={print} priceKey="cardtrader" prices={prices} />
+                  <Price print={print} priceKey="cardtrader" prices={prices} linkNotFound />
                 </TableCell>
               </TableRow>
             )

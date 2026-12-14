@@ -36,9 +36,12 @@ module Api
     # (an expected answer, not an error).
     def with_blueprint
       cardtrader = CardtraderClient.new
-      # The set code comes from Scryfall, not from the client, so it can be trusted.
-      set_code = ScryfallClient.new.card(scryfall_id).fetch("set")
-      blueprint_id = cardtrader.blueprint_id_for(scryfall_id:, set_code:)
+      # The matching keys come from Scryfall, not from the client, so they can be trusted.
+      card = ScryfallClient.new.card(scryfall_id)
+      blueprint_id = cardtrader.blueprint_id_for(
+        scryfall_id:, set_code: card.fetch("set"), cardmarket_id: card["cardmarket_id"],
+        collector_number: card["collector_number"], name: card["name"]
+      )
       render json: { data: blueprint_id && yield(cardtrader, blueprint_id) }
     end
   end

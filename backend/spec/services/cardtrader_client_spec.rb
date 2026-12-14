@@ -44,6 +44,51 @@ RSpec.describe CardtraderClient do
       expect(client.blueprint_id_for(scryfall_id: "00000000-0000-0000-0000-000000000000", set_code: "cmr")).to be_nil
     end
 
+    # Real CardTrader data: blueprint 252913 (Arcane Signet, Commander Masters #367) has
+    # scryfall_id: null, but carries its Cardmarket id and collector number.
+    context "when the blueprint has no scryfall_id" do
+      before do
+        stub_request(:get, "#{base}/blueprints/export").with(query: { expansion_id: "3257" })
+          .to_return(json_response("cardtrader_blueprints_cmm"))
+      end
+
+      let(:arcane_signet) do
+        { scryfall_id: "0539b83c-4459-41b5-a001-d15a1c9ddf23", set_code: "cmm",
+          cardmarket_id: 721741, collector_number: "367", name: "Arcane Signet" }
+      end
+
+      it "matches through the Cardmarket id" do
+        expect(client.blueprint_id_for(**arcane_signet, collector_number: nil)).to eq(252913)
+      end
+
+      it "matches through collector number and name when Scryfall has no Cardmarket id" do
+        expect(client.blueprint_id_for(**arcane_signet, cardmarket_id: nil)).to eq(252913)
+      end
+
+      it "matches a double-faced card by its front face name" do
+        expect(client.blueprint_id_for(**arcane_signet, cardmarket_id: nil, name: "Arcane Signet // Back")).to eq(252913)
+      end
+
+      # Real data: CardTrader writes Foundations: Starter Collection #1 as "001".
+      it "ignores leading zeros in collector numbers on both sides" do
+        stub_request(:get, "#{base}/blueprints/export").with(query: { expansion_id: "3916" })
+          .to_return(json_response("cardtrader_blueprints_fdns"))
+        by_number = { scryfall_id: "00000000-0000-0000-0000-000000000000", cardmarket_id: nil, name: "Arcane Signet" }
+
+        expect(client.blueprint_id_for(**by_number, set_code: "fdns", collector_number: "1")).to eq(308577)
+        expect(client.blueprint_id_for(**by_number, set_code: "cmm", collector_number: "0367")).to eq(252913)
+      end
+
+      it "does not match a collector number whose name differs" do
+        expect(client.blueprint_id_for(**arcane_signet, cardmarket_id: nil, name: "Sol Ring")).to be_nil
+      end
+
+      it "prefers the scryfall_id over the other keys" do
+        sol_ring = "46ca0b66-a000-4483-b916-f5b89e710244"
+        expect(client.blueprint_id_for(**arcane_signet, scryfall_id: sol_ring)).to eq(252826)
+      end
+    end
+
     it "caches the catalog between calls" do
       with_memory_cache
       2.times { client.blueprint_id_for(scryfall_id: FixtureHelpers::SCRYFALL_ID, set_code: "cmr") }

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { delay, http, HttpResponse } from 'msw'
@@ -58,9 +58,31 @@ describe('App', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Limited Edition Alpha' }))
 
     const prices = screen.getByRole('region', { name: 'Prices for Limited Edition Alpha' })
-    expect(await within(prices).findByText('This printing is not listed on CardTrader.')).toBeInTheDocument()
+    expect(await within(prices).findByText('Not found on CardTrader.')).toBeInTheDocument()
+    expect(within(prices).getByRole('link', { name: 'Search for Sol Ring on CardTrader' })).toHaveAttribute(
+      'href',
+      'https://www.cardtrader.com/en/manasearch_results?q=Sol%20Ring',
+    )
     expect(screen.getByText('Limited Edition Alpha · #270 · Artifact')).toBeInTheDocument()
     expect(within(prices).getAllByText('€1,500.00').length).toBeGreaterThan(0)
+  })
+
+  it('says the first CardTrader request for a set can be slow, after a few seconds of waiting', async () => {
+    server.use(http.get(`${API}/prints/print-lea/cardtrader`, () => delay('infinite')))
+    await searchSolRing()
+    await screen.findByRole('region', { name: 'Prices for Commander Legends' })
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      await userEvent.click(screen.getByRole('button', { name: 'Limited Edition Alpha' }))
+      const slowHint = /the first time can take up to 30 seconds/
+      expect(screen.queryByText(slowHint)).not.toBeInTheDocument()
+
+      act(() => vi.advanceTimersByTime(3000))
+
+      expect(screen.getByText(slowHint)).toBeInTheDocument()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('filters CardTrader offers by language, and shows all of them again when none is selected', async () => {
@@ -262,7 +284,11 @@ describe('App', () => {
     await userEvent.click(screen.getByRole('button', { name: /^All \d+ printings/ }))
     expect(within(table).getAllByText('Loading').length).toBeGreaterThan(0)
 
-    await waitFor(() => expect(cardtraderCell('Limited Edition Alpha')).toHaveTextContent('Not listed'))
+    await waitFor(() => expect(cardtraderCell('Limited Edition Alpha')).toHaveTextContent('Not found'))
+    expect(within(cardtraderCell('Limited Edition Alpha')!).getByRole('link', { name: 'Not found on CardTrader: search for Sol Ring' })).toHaveAttribute(
+      'href',
+      'https://www.cardtrader.com/en/manasearch_results?q=Sol%20Ring',
+    )
     expect(cardtraderCell('No Offers Set')).toHaveTextContent('No offers')
     expect(cardtraderCell('Broken Set')).toHaveTextContent('Unavailable')
   })
@@ -274,11 +300,11 @@ describe('App', () => {
     expect(alpha).toHaveTextContent('CardTrader —Not loaded')
 
     await userEvent.click(screen.getByRole('button', { name: /^All \d+ printings/ }))
-    await waitFor(() => expect(alpha).toHaveTextContent('CardTrader Not listed'))
+    await waitFor(() => expect(alpha).toHaveTextContent('CardTrader Not found'))
     expect(within(screen.getByRole('list')).getByRole('button', { name: /^Commander Legends/ })).toHaveTextContent('CardTrader Lowest€0.95')
   })
 
-  it('loads the 20 printings cheapest on Cardmarket first, and says how many were checked', async () => {
+  it('quick-checks the 20 printings with the lowest reference price first, and says how many were checked', async () => {
     const many = Array.from({ length: 25 }, (_, index) => ({
       ...solRing.prints[1],
       id: `print-${index}`,
@@ -299,7 +325,12 @@ describe('App', () => {
     )
     await searchSolRing()
 
-    await userEvent.click(await screen.findByRole('button', { name: '20 cheapest on Cardmarket (~25 s)' }))
+    expect(
+      await screen.findByText('The quick check asks CardTrader about the 20 printings most likely to be cheapest, based on their reference price.'),
+    ).toBeInTheDocument()
+    // Cardmarket only orders the queue: no CardTrader loading text may suggest the prices come from it.
+    expect(screen.getByRole('group', { name: 'Load CardTrader prices:' })).not.toHaveTextContent(/Cardmarket/)
+    await userEvent.click(screen.getByRole('button', { name: 'Quick check: 20 printings (~25 s)' }))
     // Nineteen requests in a row: more than the default 1 s on a slow CI machine.
     const queueTimeout = { timeout: 5000 }
     expect(
@@ -363,7 +394,7 @@ describe('App', () => {
     await screen.findByRole('region', { name: 'Prices for Commander Legends' })
     expect(screen.queryByRole('button', { name: /on CardTrader$/ })).not.toBeInTheDocument()
 
-    // Opening Alpha loads its offers (not listed): every printing is known, so CardTrader joins the
+    // Opening Alpha loads its offers (not found): every printing is known, so CardTrader joins the
     // summary, and the selection stays where the user put it.
     await userEvent.click(screen.getByRole('button', { name: 'Limited Edition Alpha' }))
     const cardtraderBest = await screen.findByRole('button', { name: 'Commander Legends · €0.95 on CardTrader' })

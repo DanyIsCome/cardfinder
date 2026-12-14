@@ -1,0 +1,20 @@
+[
+  {
+    "id": 252826,
+    "name": "Sol Ring",
+    "version": "",
+    "expansion_id": 3257,
+    "fixed_properties": { "mtg_rarity": "Uncommon", "collector_number": "410" },
+    "card_market_ids": [721733],
+    "scryfall_id": "46ca0b66-a000-4483-b916-f5b89e710244"
+  },
+  {
+    "id": 252913,
+    "name": "Arcane Signet",
+    "version": "",
+    "expansion_id": 3257,
+    "fixed_properties": { "mtg_rarity": "Uncommon", "collector_number": "367" },
+    "card_market_ids": [721741],
+    "scryfall_id": null
+  }
+]

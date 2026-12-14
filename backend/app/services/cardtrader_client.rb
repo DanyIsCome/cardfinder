@@ -25,12 +25,22 @@ class CardtraderClient
     @throttle = throttle
   end
 
-  # Every blueprint carries the scryfall_id of the printing it represents, so a
-  # match is exact; the set code only narrows down which expansions to load.
-  def blueprint_id_for(scryfall_id:, set_code:)
-    candidate_expansions(set_code).each do |expansion|
-      blueprint_id = blueprint_ids_by_scryfall_id(expansion.fetch("id"))[scryfall_id]
-      return blueprint_id if blueprint_id
+  # Most blueprints carry the scryfall_id of the printing they represent, so the match is exact.
+  # Some have scryfall_id: null (e.g. Arcane Signet, Commander Masters #367): those are found by
+  # their Cardmarket id, then by collector number and name. Each key is tried in every candidate
+  # expansion before the next, weaker key.
+  def blueprint_id_for(scryfall_id:, set_code:, cardmarket_id: nil, collector_number: nil, name: nil)
+    keys = { scryfall: scryfall_id, cardmarket: cardmarket_id, number: number_key(collector_number, name) }
+    expansion_ids = candidate_expansions(set_code).map { |expansion| expansion.fetch("id") }
+    # Loaded only when a key reaches that expansion: a scryfall_id match in the first one loads nothing else.
+    indexes = Hash.new { |memo, id| memo[id] = blueprint_index(id) }
+    keys.each do |kind, key|
+      next if key.blank?
+
+      expansion_ids.each do |id|
+        found = indexes[id][kind][key]
+        return found if found
+      end
     end
     nil
   end
@@ -70,14 +80,24 @@ class CardtraderClient
     end
   end
 
-  # Only the scryfall_id => blueprint_id map is cached, not whole blueprints,
-  # to keep large expansions small in memory.
-  def blueprint_ids_by_scryfall_id(expansion_id)
-    cached("blueprints/#{expansion_id}", CATALOG_TTL) do
-      json_array(get("/blueprints/export", { expansion_id: }, read_timeout: EXPORT_TIMEOUT_SECONDS))
-        .select { |bp| bp["scryfall_id"].present? }
-        .to_h { |bp| [ bp["scryfall_id"], bp["id"] ] }
+  # Only the lookup maps are cached, not whole blueprints, to keep large expansions small in memory.
+  def blueprint_index(expansion_id)
+    cached("blueprint_index/#{expansion_id}", CATALOG_TTL) do
+      blueprints = json_array(get("/blueprints/export", { expansion_id: }, read_timeout: EXPORT_TIMEOUT_SECONDS))
+      {
+        scryfall: blueprints.select { |bp| bp["scryfall_id"].present? }.to_h { |bp| [ bp["scryfall_id"], bp["id"] ] },
+        cardmarket: blueprints.flat_map { |bp| Array(bp["card_market_ids"]).map { |cm_id| [ cm_id, bp["id"] ] } }.to_h,
+        number: blueprints.to_h { |bp| [ number_key(bp.dig("fixed_properties", "collector_number"), bp["name"]), bp["id"] ] }.except(nil)
+      }
     end
+  end
+
+  # "367|arcane signet". Leading zeros are dropped ("001" = "1": CardTrader pads some sets) and
+  # double-faced cards go by their front face, as CardTrader names them.
+  def number_key(collector_number, name)
+    return if collector_number.blank? || name.blank?
+
+    "#{collector_number.to_s.sub(/\A0+(?=.)/, "")}|#{name.split(" // ").first.strip.downcase}"
   end
 
   def get(path, params = {}, read_timeout: HttpJson::TIMEOUT_SECONDS)

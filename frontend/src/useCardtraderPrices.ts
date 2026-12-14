@@ -46,10 +46,10 @@ function oneAtATime<T>(task: () => Promise<T>): Promise<T> {
   return run
 }
 
-// What a CardTrader cell shows: not requested yet, waiting in the queue, not on CardTrader,
+// What a CardTrader cell shows: not requested yet, waiting in the queue, not found on CardTrader,
 // on CardTrader without offers, request failed, or the cheapest offer.
 export type CardtraderCell =
-  | { status: 'idle' | 'loading' | 'not_listed' | 'no_offers' | 'failed' }
+  | { status: 'idle' | 'loading' | 'not_found' | 'no_offers' | 'failed' }
   | { status: 'price'; cents: number }
 
 export interface CardtraderColumn {
@@ -57,7 +57,7 @@ export interface CardtraderColumn {
   // Prices for sorting and the Lowest pill: null when the printing has no offer, undefined when unknown.
   cents: CardtraderPrices
   currency: string | null
-  // Answers (price, no offers, not listed or a failed request) among the QUICK_COUNT printings
+  // Answers (price, no offers, not found or a failed request) among the QUICK_COUNT printings
   // cheapest on Cardmarket, and among all of them.
   progress: Record<QueueScope, QueueProgress>
   // The scope being loaded, or null when the queue is idle or stopped.
@@ -130,7 +130,7 @@ export function useCardtraderPrices(prints: readonly Print[]): CardtraderColumn 
 }
 
 function cellFor(data: CardtraderCheapest | null | undefined, failed: boolean, fetching: boolean): CardtraderCell {
-  if (data === null) return { status: 'not_listed' }
+  if (data === null) return { status: 'not_found' }
   if (data) return data.cheapest ? { status: 'price', cents: data.cheapest.price_cents } : { status: 'no_offers' }
   if (fetching) return { status: 'loading' }
   return { status: failed ? 'failed' : 'idle' }

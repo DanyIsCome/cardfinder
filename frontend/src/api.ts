@@ -46,6 +46,9 @@ export type CardtraderOffers = {
   by_language: LanguageOffer[]
 }
 
+// What the printings table needs for every printing; the server keeps it for an hour.
+export type CardtraderCheapest = Pick<CardtraderOffers, 'url' | 'currency' | 'cheapest'>
+
 export class ApiError extends Error {
   readonly status: number
   readonly code: string
@@ -88,4 +91,9 @@ export const fetchCard = (name: string, signal?: AbortSignal) =>
 export function fetchCardtraderOffers(printId: string, language: string | null, signal?: AbortSignal) {
   const query = language ? `?language=${encodeURIComponent(language)}` : ''
   return getData<CardtraderOffers | null>(`/api/prints/${encodeURIComponent(printId)}/cardtrader${query}`, signal)
+}
+
+// Cheapest offer of one printing (every language), or null when it is not on CardTrader.
+export function fetchCardtraderCheapest(printId: string, signal?: AbortSignal) {
+  return getData<CardtraderCheapest | null>(`/api/prints/${encodeURIComponent(printId)}/cardtrader/cheapest`, signal)
 }

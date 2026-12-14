@@ -72,6 +72,11 @@ export const handlers = [
       data: new URL(request.url).searchParams.get('language') === 'en' ? cmrOffersEnglish : cmrOffers,
     }),
   ),
+  // The printings table asks only for the cheapest offer.
+  http.get(`${API}/prints/print-cmr/cardtrader/cheapest`, () =>
+    HttpResponse.json({ data: { url: cmrOffers.url, currency: cmrOffers.currency, cheapest: cmrOffers.cheapest } }),
+  ),
+  http.get(`${API}/prints/print-lea/cardtrader/cheapest`, () => HttpResponse.json({ data: null })),
   // Not on CardTrader: an expected answer, not an error.
   http.get(`${API}/prints/print-lea/cardtrader`, () => HttpResponse.json({ data: null })),
 ]

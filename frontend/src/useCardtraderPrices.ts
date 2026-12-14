@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { skipToken, useQueries, useQueryClient } from '@tanstack/react-query'
-import { fetchCardtraderOffers, type ApiError, type CardtraderOffers, type Print } from './api.ts'
+import { fetchCardtraderCheapest, type ApiError, type CardtraderCheapest, type Print } from './api.ts'
 import { sortPrints, type CardtraderPrices } from './printSort.ts'
 import { isPermanentError } from './queryClient.ts'
 
@@ -76,8 +76,8 @@ export function useCardtraderPrices(prints: readonly Print[]): CardtraderColumn 
           // Stopped, or the card changed, while this printing was waiting: skip it.
           signal.throwIfAborted()
           // Offers the price panel already loaded cost nothing: reuse them.
-          const viewed = queryClient.getQueryData<CardtraderOffers | null>(['cardtrader', print.id, null])
-          return viewed !== undefined ? Promise.resolve(viewed) : fetchCardtraderOffers(print.id, null, signal)
+          const viewed = queryClient.getQueryData<CardtraderCheapest | null>(['cardtrader', print.id, null])
+          return viewed !== undefined ? Promise.resolve(viewed) : fetchCardtraderCheapest(print.id, signal)
         }),
       enabled: isRunning,
     })),
@@ -90,8 +90,8 @@ export function useCardtraderPrices(prints: readonly Print[]): CardtraderColumn 
   const offers = queueOrder.map((print, index) => {
     const queue = fromQueue[index]
     const panel = fromPanel[index]
-    // skipToken queries carry no type: the panel stores CardtraderOffers | null under this key.
-    const data = queue.data !== undefined ? queue.data : (panel.data as CardtraderOffers | null | undefined)
+    // skipToken queries carry no type: the panel stores CardtraderOffers (a superset) or null here.
+    const data = queue.data !== undefined ? queue.data : (panel.data as CardtraderCheapest | null | undefined)
     return { id: print.id, data, cell: cellFor(data, queue.isError, queue.isFetching || panel.isFetching) }
   })
   const cells = Object.fromEntries(offers.map(({ id, cell }) => [id, cell]))
@@ -116,7 +116,7 @@ export function useCardtraderPrices(prints: readonly Print[]): CardtraderColumn 
   }
 }
 
-function cellFor(data: CardtraderOffers | null | undefined, failed: boolean, fetching: boolean): CardtraderCell {
+function cellFor(data: CardtraderCheapest | null | undefined, failed: boolean, fetching: boolean): CardtraderCell {
   if (data === null) return { status: 'not_listed' }
   if (data) return data.cheapest ? { status: 'price', cents: data.cheapest.price_cents } : { status: 'no_offers' }
   if (fetching) return { status: 'loading' }

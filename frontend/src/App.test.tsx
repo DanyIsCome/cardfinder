@@ -219,7 +219,7 @@ describe('App', () => {
     const secretLair = { ...solRing.prints[1], id: 'print-sld', set_name: 'Secret Lair Drop', cardmarket: { eur: null, eur_foil: '38.36', url: null } }
     server.use(
       http.get(`${API}/cards`, () => HttpResponse.json({ data: { ...solRing, prints: [...solRing.prints, secretLair] } })),
-      http.get(`${API}/prints/print-sld/cardtrader`, () => HttpResponse.json({ data: { ...cmrOffers, cheapest: { ...cmrOffers.cheapest!, price_cents: 3000 } } })),
+      http.get(`${API}/prints/print-sld/cardtrader/cheapest`, () => HttpResponse.json({ data: { ...cmrOffers, cheapest: { ...cmrOffers.cheapest!, price_cents: 3000 } } })),
     )
     const requested: string[] = []
     server.events.on('request:start', ({ request }) => {
@@ -237,7 +237,7 @@ describe('App', () => {
     const cells = within(table).getAllByText('Lowest').map((pill) => pill.closest('td')?.textContent)
     expect(cells).toEqual(['Lowest€1.20', 'Lowest€0.95'])
     // Commander Legends came from the panel; the queue asked the rest by Cardmarket price (€38.36, then €1,500).
-    expect(requested).toEqual(['/api/prints/print-cmr/cardtrader', '/api/prints/print-sld/cardtrader', '/api/prints/print-lea/cardtrader'])
+    expect(requested).toEqual(['/api/prints/print-cmr/cardtrader', '/api/prints/print-sld/cardtrader/cheapest', '/api/prints/print-lea/cardtrader/cheapest'])
     expect(screen.queryByText(/Loading CardTrader prices/)).not.toBeInTheDocument()
   })
 
@@ -247,9 +247,9 @@ describe('App', () => {
       http.get(`${API}/cards`, () =>
         HttpResponse.json({ data: { ...solRing, prints: [...solRing.prints, extra('print-none', 'No Offers Set', '2.00'), extra('print-err', 'Broken Set', '3.00')] } }),
       ),
-      http.get(`${API}/prints/print-none/cardtrader`, () => HttpResponse.json({ data: { ...cmrOffers, offers_count: 0, cheapest: null } })),
-      http.get(`${API}/prints/print-err/cardtrader`, () => HttpResponse.json({ error: { code: 'bad_request', message: 'x' } }, { status: 400 })),
-      http.get(`${API}/prints/print-lea/cardtrader`, async () => {
+      http.get(`${API}/prints/print-none/cardtrader/cheapest`, () => HttpResponse.json({ data: { ...cmrOffers, offers_count: 0, cheapest: null } })),
+      http.get(`${API}/prints/print-err/cardtrader/cheapest`, () => HttpResponse.json({ error: { code: 'bad_request', message: 'x' } }, { status: 400 })),
+      http.get(`${API}/prints/print-lea/cardtrader/cheapest`, async () => {
         await delay(50)
         return HttpResponse.json({ data: null })
       }),
@@ -280,7 +280,7 @@ describe('App', () => {
   })
 
   it('stops loading CardTrader prices on request', async () => {
-    server.use(http.get(`${API}/prints/print-lea/cardtrader`, () => delay('infinite')))
+    server.use(http.get(`${API}/prints/print-lea/cardtrader/cheapest`, () => delay('infinite')))
     await searchSolRing()
     const table = await screen.findByRole('table')
     await waitFor(() => expect(within(table).getByText('€0.95')).toBeInTheDocument())
@@ -295,7 +295,7 @@ describe('App', () => {
 
   it('explains an empty CardTrader column when the server has no token', async () => {
     server.use(
-      http.get(`${API}/prints/:id/cardtrader`, () =>
+      http.get(`${API}/prints/:id/cardtrader*`, () =>
         HttpResponse.json({ error: { code: 'cardtrader_not_configured', message: 'CardTrader prices are disabled.' } }, { status: 503 }),
       ),
     )

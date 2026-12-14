@@ -11,6 +11,7 @@ WebMock.disable_net_connect!
 Rails.root.glob("spec/support/**/*.rb").each { |file| require file }
 
 RSpec.configure do |config|
+  config.include ActiveSupport::Testing::TimeHelpers
   config.use_active_record = false
   config.filter_rails_from_backtrace!
   config.infer_spec_type_from_file_location!

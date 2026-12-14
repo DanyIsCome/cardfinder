@@ -4,27 +4,42 @@ module Api
     # CardTrader language codes: "en", "it", "zh-CN"…
     LANGUAGE_FORMAT = /\A[a-z]{2}(-[A-Za-z]{2})?\z/
 
-    def show
-      scryfall_id = params[:scryfall_id].to_s.downcase
-      return render_error(:bad_request, "Invalid Scryfall id.", :bad_request) unless scryfall_id.match?(UUID_FORMAT)
+    before_action :validate_scryfall_id
 
+    def show
       language = params[:language].presence
       return render_error(:bad_request, "Invalid language.", :bad_request) if language && !language.to_s.match?(LANGUAGE_FORMAT)
 
+      with_blueprint do |cardtrader, blueprint_id|
+        { blueprint_id:, url: url_for_blueprint(blueprint_id), **OfferSummary.call(cardtrader.products(blueprint_id), language:) }
+      end
+    end
+
+    # Only the cheapest offer, cached for an hour: what the printings table needs for every printing.
+    def cheapest
+      with_blueprint do |cardtrader, blueprint_id|
+        { url: url_for_blueprint(blueprint_id), **cardtrader.cheapest_offer(blueprint_id) }
+      end
+    end
+
+    private
+
+    def validate_scryfall_id
+      render_error(:bad_request, "Invalid Scryfall id.", :bad_request) unless scryfall_id.match?(UUID_FORMAT)
+    end
+
+    def scryfall_id = params[:scryfall_id].to_s.downcase
+
+    def url_for_blueprint(blueprint_id) = "https://www.cardtrader.com/cards/#{blueprint_id}"
+
+    # Renders the block's result as data, or data: null when the printing is not on CardTrader
+    # (an expected answer, not an error).
+    def with_blueprint
       cardtrader = CardtraderClient.new
       # The set code comes from Scryfall, not from the client, so it can be trusted.
       set_code = ScryfallClient.new.card(scryfall_id).fetch("set")
       blueprint_id = cardtrader.blueprint_id_for(scryfall_id:, set_code:)
-      # Not on CardTrader is an expected answer, not an error: data is null.
-      return render json: { data: nil } unless blueprint_id
-
-      render json: {
-        data: {
-          blueprint_id:,
-          url: "https://www.cardtrader.com/cards/#{blueprint_id}",
-          **OfferSummary.call(cardtrader.products(blueprint_id), language:)
-        }
-      }
+      render json: { data: blueprint_id && yield(cardtrader, blueprint_id) }
     end
   end
 end

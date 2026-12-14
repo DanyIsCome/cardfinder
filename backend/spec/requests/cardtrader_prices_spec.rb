@@ -74,4 +74,26 @@ RSpec.describe "CardTrader prices API" do
     get "/api/prints/not-a-uuid/cardtrader"
     expect(response).to have_http_status(:bad_request)
   end
+
+  describe "cheapest offer only" do
+    let(:cheapest_path) { "#{path}/cheapest" }
+
+    before { with_cardtrader_token("server-secret") }
+
+    it "returns the cheapest offer, its currency and a link" do
+      get cheapest_path
+
+      expect(response).to have_http_status(:ok)
+      data = response.parsed_body["data"]
+      expect(data.keys).to contain_exactly("url", "currency", "cheapest")
+      expect(data).to include("url" => "https://www.cardtrader.com/cards/55", "currency" => "EUR")
+      expect(data["cheapest"]).to include("price_cents", "condition", "language")
+    end
+
+    it "returns data: null when the printing is not on CardTrader" do
+      stub_request(:get, "#{ct}/blueprints/export").with(query: { expansion_id: "1001" }).to_return(status: 200, body: "[]")
+      get cheapest_path
+      expect(response.parsed_body).to eq("data" => nil)
+    end
+  end
 end

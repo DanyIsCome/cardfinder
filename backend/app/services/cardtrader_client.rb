@@ -9,6 +9,9 @@ class CardtraderClient
   # Offers move quickly, but /marketplace/products allows only 1 request/second
   # (spaced at 1.1 s to leave a margin for network jitter).
   OFFERS_TTL = 10.minutes
+  # The printings table only needs the cheapest offer of each printing, and loading it for every
+  # printing costs one request per second. Kept for an hour, so reopening a card is fast.
+  CHEAPEST_TTL = 1.hour
   PRODUCTS_THROTTLE = Throttle.new(1.1)
   # Blueprint exports of large expansions are several MB.
   EXPORT_TIMEOUT_SECONDS = 30
@@ -39,6 +42,13 @@ class CardtraderClient
       listings = get("/marketplace/products", { blueprint_id: })
       # Listings come grouped by blueprint id; anything else means no listings.
       listings.is_a?(Hash) ? Array(listings[blueprint_id.to_s]) : []
+    end
+  end
+
+  # Cheapest offer (any language) and its currency, kept longer than the full listings.
+  def cheapest_offer(blueprint_id)
+    cached("cheapest/#{blueprint_id}", CHEAPEST_TTL) do
+      OfferSummary.call(products(blueprint_id)).slice(:currency, :cheapest)
     end
   end
 

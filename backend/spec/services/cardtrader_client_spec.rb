@@ -67,6 +67,17 @@ RSpec.describe CardtraderClient do
       expect(products_stub).to have_been_requested.once
     end
 
+    it "keeps the cheapest offer for an hour, after the full listings expire" do
+      with_memory_cache
+      cheapest = client.cheapest_offer(55)
+      travel 30.minutes do
+        expect(client.cheapest_offer(55)).to eq(cheapest)
+      end
+      expect(cheapest[:currency]).to eq("EUR")
+      expect(cheapest[:cheapest]).to include(:price_cents, :condition, :language)
+      expect(products_stub).to have_been_requested.once
+    end
+
     it "raises RateLimited on HTTP 429" do
       stub_products.to_return(status: 429)
       expect { client.products(55) }.to raise_error(HttpJson::RateLimited)

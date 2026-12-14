@@ -17,9 +17,10 @@ Cardmarket reference price, with links to buy on both. Rails API backend, React 
   their Cardmarket id, then by collector number and name.
 - **The token stays on the server.** The Rails API is the only gateway to both upstream APIs. The
   browser never sees the personal CardTrader token.
-- **Light on CardTrader's API.** CardTrader allows 1 offers request per second. Opening a card asks for
-  one printing only. On request, a quick check asks about the 20 printings most likely to be cheapest
-  (lowest reference price first) in about 20 seconds, or the app loads all of them.
+- **Light on CardTrader's API.** CardTrader allows 1 offers request per second. Opening a card starts a
+  quick check of the 20 printings most likely to be cheapest (lowest reference price first): at most
+  20 automatic requests per card, one per second, about 20 seconds. The server keeps each answer for an
+  hour, so later visits cost no CardTrader requests. Every other printing loads only on request.
 - **Best price first.** The page opens on the cheapest printing on Cardmarket. A summary above the
   printings links the cheapest printing of each source.
 - **No test calls a real API**, and CI runs every check on every push.
@@ -87,9 +88,11 @@ Caching, rate limits and the other design choices are explained in
 
 ## Known limitations
 
-- **The quick check asks about 20 printings.** It picks the 20 with the lowest reference price. The
-  cheapest CardTrader offer is usually among them, but not always. The summary says how many printings were checked,
-  and "All N printings" loads the rest: about two and a half minutes for Sol Ring's 143.
+- **The automatic quick check covers 20 printings.** It starts when a card opens and picks the 20 with
+  the lowest reference price. The cheapest CardTrader offer is usually among them, but not always. The
+  summary says how many printings were checked, and "All N printings" loads the rest on request: about
+  two and a half minutes for Sol Ring's 143. Each visitor opening a new card spends up to 20 requests,
+  about 20 seconds of the shared one-per-second throttle.
 - **The first load is slower.** The first visit to an expansion downloads its catalog, which can take
   up to 30 seconds; the CardTrader panel says so after a few seconds of waiting. Each open page
   runs its own queue, so several users share the same server throttle.

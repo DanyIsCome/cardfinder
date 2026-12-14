@@ -1,14 +1,14 @@
 import { useState } from 'react'
-import { skipToken, useQueries, useQueryClient } from '@tanstack/react-query'
-import { fetchCardtraderCheapest, type ApiError, type CardtraderCheapest, type Print } from './api.ts'
+import { skipToken, useQueries, useQueryClient, type QueryClient } from '@tanstack/react-query'
+import { fetchCardtraderCheapest, fetchCardtraderOffers, type ApiError, type CardtraderCheapest, type Print } from './api.ts'
 import { sortPrints, type CardtraderPrices } from './printSort.ts'
 import { isPermanentError } from './queryClient.ts'
 
 // CardTrader allows 1 offers request per second; the server spaces them 1.1 s apart.
 export const SECONDS_PER_REQUEST = 1.1
 const QUEUE_KEY = 'cardtrader-cheapest'
-// The quick option loads only the printings cheapest on Cardmarket: the best CardTrader offer is
-// usually among them, in a few seconds instead of minutes.
+// The quick check, which starts by itself when a card opens, loads only the printings cheapest on
+// Cardmarket: the best CardTrader offer is usually among them, in a few seconds instead of minutes.
 // ponytail: a fixed count; a smarter cut-off (e.g. within 2x the cheapest) if 20 proves too few.
 export const QUICK_COUNT = 20
 
@@ -68,15 +68,17 @@ export interface CardtraderColumn {
   error: ApiError | null
 }
 
-// Cheapest CardTrader offer of every printing. Nothing is requested until start(): a card can
-// have over 100 printings, and asking for all of them on every page view would keep
-// CardTrader's API busy for minutes.
+// Cheapest CardTrader offer of every printing. Opening a card starts the quick check (at most
+// QUICK_COUNT requests, one per second, kept an hour by the server); every printing only on
+// start('all'): a card can have over 100 printings, which would keep CardTrader's API busy for minutes.
 export function useCardtraderPrices(prints: readonly Print[]): CardtraderColumn {
   const queryClient = useQueryClient()
-  // The queue belongs to one card: opening another card stops it.
+  // The queue belongs to one card: opening another card drops this choice, its queries unmount
+  // and the printings still waiting are aborted.
   const cardKey = prints.map((print) => print.id).join()
-  const [queue, setQueue] = useState<{ card: string; scope: QueueScope } | null>(null)
-  const running = queue?.card === cardKey ? queue.scope : null
+  // The user's choice for this card: a scope, or null once stopped. No choice yet: the quick check.
+  const [choice, setChoice] = useState<{ card: string; scope: QueueScope | null } | null>(null)
+  const running = choice?.card === cardKey ? choice.scope : 'cheapest'
 
   // Cheapest on Cardmarket first: the printings most likely to be the best deal arrive first.
   const queueOrder = sortPrints(prints, { key: 'eur', direction: 'ascending' })
@@ -88,9 +90,7 @@ export function useCardtraderPrices(prints: readonly Print[]): CardtraderColumn 
         oneAtATime(() => {
           // Stopped, or the card changed, while this printing was waiting: skip it.
           signal.throwIfAborted()
-          // Offers the price panel already loaded cost nothing: reuse them.
-          const viewed = queryClient.getQueryData<CardtraderCheapest | null>(['cardtrader', print.id, null])
-          return viewed !== undefined ? Promise.resolve(viewed) : fetchCardtraderCheapest(print.id, signal)
+          return fromPanelOrFetch(queryClient, print.id, signal)
         }),
       enabled: running === 'all' || (running === 'cheapest' && index < QUICK_COUNT),
     })),
@@ -119,14 +119,30 @@ export function useCardtraderPrices(prints: readonly Print[]): CardtraderColumn 
     currency: offers.find(({ data }) => data)?.data?.currency ?? null,
     progress: { cheapest: progressOf(Math.min(QUICK_COUNT, prints.length)), all: progressOf(prints.length) },
     running,
-    start: (scope) => setQueue({ card: cardKey, scope }),
+    start: (scope) => setChoice({ card: cardKey, scope }),
     stop: () => {
-      setQueue(null)
+      setChoice({ card: cardKey, scope: null })
       // Aborts the printings still waiting; the ones already loaded stay.
       void queryClient.cancelQueries({ queryKey: [QUEUE_KEY] })
     },
     error: fromQueue.map((result) => result.error).find(isPermanentError) ?? null,
   }
+}
+
+// The selected printing's panel asks for its offers (every language) as the card opens, and it is
+// usually first in the queue: reuse its answer, or wait for its request, rather than ask twice.
+// A permanent error there (no token) stops the queue before it sends anything.
+// ponytail: only the panel's unfiltered key; a panel filtered by language is asked again.
+function fromPanelOrFetch(queryClient: QueryClient, printId: string, signal: AbortSignal): Promise<CardtraderCheapest | null> {
+  const queryKey = ['cardtrader', printId, null]
+  const panel = queryClient.getQueryState<CardtraderCheapest | null>(queryKey)
+  if (panel?.data !== undefined) return Promise.resolve(panel.data)
+  if (isPermanentError(panel?.error)) return Promise.reject(panel.error)
+  if (panel?.fetchStatus === 'fetching') {
+    // fetchQuery joins the request already in flight instead of starting one.
+    return queryClient.fetchQuery({ queryKey, queryFn: () => fetchCardtraderOffers(printId, null, signal) })
+  }
+  return fetchCardtraderCheapest(printId, signal)
 }
 
 function cellFor(data: CardtraderCheapest | null | undefined, failed: boolean, fetching: boolean): CardtraderCell {

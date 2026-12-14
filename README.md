@@ -97,8 +97,7 @@ Caching, rate limits and the other design choices are explained in
   be the cheapest on CardTrader.
 - **Expansion matching relies on set codes.** A printing that CardTrader files under an unrelated code
   shows "Not found on CardTrader" even if it is sold there. For example, Arcane Signet from Foundations
-  Commander (`fdc` #1) sits in CardTrader's `fdns` (Foundations: Starter Collection). The message links
-  to a CardTrader search for the card.
+  Commander (`fdc` #1) sits in CardTrader's `fdns` (Foundations: Starter Collection).
 - **Reference prices are shown as Scryfall publishes them; occasional outliers happen.** For example,
   Counterspell from Secret Lair (#7120) has had a Cardmarket reference of €0.02 while its CardTrader
   offers started above €20, so the page opened on that printing and "Best price" showed €0.02. The app

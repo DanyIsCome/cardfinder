@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import type { ReactNode } from 'react'
 import { ArrowDown, ArrowUp, ArrowUpDown, LayoutGrid, List, LoaderCircle } from 'lucide-react'
-import { cardtraderSearchUrl, type Print } from '../api.ts'
+import type { Print } from '../api.ts'
 import { formatCents, formatEuroString } from '../format.ts'
 import {
   cardmarketPrice,
@@ -37,19 +37,16 @@ const SORT_LABELS: Record<SortKey, string> = {
 
 interface PrintListProps {
   prints: Print[]
-  cardName: string
   selectedId: string | undefined
   onSelect: (printId: string) => void
 }
 
 // Prices shared by every row: the lowest of each column and the CardTrader column itself.
-interface RowsProps extends Omit<PrintListProps, 'cardName'> {
+interface RowsProps extends PrintListProps {
   prices: RowPrices
 }
 
 interface RowPrices {
-  // For the CardTrader search linked from "Not found" cells.
-  cardName: string
   lowest: LowestPrices
   cardtrader: CardtraderColumn
 }
@@ -60,17 +57,13 @@ interface SortProps {
 }
 
 // Every printing of the card, as a table or as a grid of thumbnails, in one shared order.
-export function PrintList({ prints, cardName, selectedId, onSelect }: PrintListProps) {
+export function PrintList({ prints, selectedId, onSelect }: PrintListProps) {
   const [view, setView] = useState<View>('list')
   const [sort, setSort] = useState<PrintSort>(DEFAULT_SORT)
   const cardtrader = useCardtraderPrices(prints)
   const sorted = sortPrints(prints, sort, cardtrader.cents)
   // CardTrader joins the minimum once the printings cheapest on Cardmarket are all loaded.
-  const prices = {
-    lowest: lowestPrices(prints, isDone(cardtrader.progress.cheapest) ? cardtrader.cents : {}),
-    cardtrader,
-    cardName,
-  }
+  const prices = { lowest: lowestPrices(prints, isDone(cardtrader.progress.cheapest) ? cardtrader.cents : {}), cardtrader }
   const onSort = (key: SortKey) => setSort((current) => nextSort(current, key))
   const isWide = useMediaQuery(TABLE_MIN_WIDTH)
   const isTable = view === 'list' && isWide
@@ -221,32 +214,11 @@ function CardmarketAmount({ print }: { print: Print }) {
   )
 }
 
-const CELL_LABELS = { not_found: 'Not found', no_offers: 'No offers', failed: 'Unavailable' } as const
-
-interface CardtraderAmountProps {
-  print: Print
-  column: CardtraderColumn
-  // Set where a link may go: "Not found" then links to the CardTrader search. Not inside the
-  // narrow-screen cards, which are buttons.
-  searchName?: string
-}
+const CELL_LABELS = { not_found: 'Not found on CardTrader', no_offers: 'No offers', failed: 'Unavailable' } as const
 
 // One distinct, readable state per cell, also for screen readers.
-function CardtraderAmount({ print, column, searchName }: CardtraderAmountProps) {
+function CardtraderAmount({ print, column }: { print: Print; column: CardtraderColumn }) {
   const cell = column.cells[print.id]
-  if (cell.status === 'not_found' && searchName) {
-    return (
-      <a
-        href={cardtraderSearchUrl(searchName)}
-        target="_blank"
-        rel="noopener noreferrer"
-        aria-label={`Not found on CardTrader: search for ${searchName}`}
-        className="text-xs font-normal text-muted-foreground underline underline-offset-4 hover:text-foreground"
-      >
-        Not found
-      </a>
-    )
-  }
   switch (cell.status) {
     case 'price':
       return <span>{formatCents(cell.cents, column.currency)}</span>
@@ -270,11 +242,11 @@ function CardtraderAmount({ print, column, searchName }: CardtraderAmountProps) 
 }
 
 // A price with its pill when it is the lowest of its column.
-function Price({ print, priceKey, prices, linkNotFound = false }: { print: Print; priceKey: PriceKey; prices: RowPrices; linkNotFound?: boolean }) {
+function Price({ print, priceKey, prices }: { print: Print; priceKey: PriceKey; prices: RowPrices }) {
   return (
     <span className="inline-flex items-baseline gap-1.5">
       {isLowestPrice(print, priceKey, prices.lowest, prices.cardtrader.cents) && <LowestPill />}
-      {priceKey === 'eur' ? <CardmarketAmount print={print} /> : <CardtraderAmount print={print} column={prices.cardtrader} searchName={linkNotFound ? prices.cardName : undefined} />}
+      {priceKey === 'eur' ? <CardmarketAmount print={print} /> : <CardtraderAmount print={print} column={prices.cardtrader} />}
     </span>
   )
 }
@@ -382,7 +354,7 @@ function PrintTable({ prints, prices, selectedId, onSelect, sort, onSort }: Rows
                   <Price print={print} priceKey="eur" prices={prices} />
                 </TableCell>
                 <TableCell className="px-3 text-right tabular-nums">
-                  <Price print={print} priceKey="cardtrader" prices={prices} linkNotFound />
+                  <Price print={print} priceKey="cardtrader" prices={prices} />
                 </TableCell>
               </TableRow>
             )

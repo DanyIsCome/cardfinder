@@ -39,9 +39,10 @@ candidate expansions, so a weaker key never wins over an exact match in a siblin
 check uses the front face, because CardTrader names double-faced cards by their front face only. Collector numbers
 are compared without leading zeros, because CardTrader pads some sets ("001" for Scryfall's "1").
 
-**"Not found", not "not listed".** When no key matches, the UI says "Not found on CardTrader" and links
-to CardTrader's own search for the card. The match can miss a printing that CardTrader does sell (an
-unrelated expansion code, for example), so the app does not claim it is absent.
+**"Not found", not "not listed".** When no key matches, the panel and the table cell say "Not found on
+CardTrader". The match can miss a printing that CardTrader does sell (an unrelated expansion code, for
+example), so the app does not claim it is absent. There is no link to CardTrader's site search: its
+`manasearch_results?q=` page shows "No results found" to a visitor who is not logged in.
 
 **The first catalog download is announced.** The first request for an expansion downloads its blueprint
 export, several MB, which can take up to 30 seconds. After 3 seconds of waiting, the CardTrader panel
@@ -122,8 +123,7 @@ CardTrader pill follows the same rule as the CardTrader best price: it appears o
 done.
 
 **CardTrader cell states.** Each cell shows one state: not loaded (a dash), loading (a spinner), "Not
-found" (a link to the CardTrader search in the table; plain text in the mobile cards, which are
-buttons), "No offers", "Unavailable" (the request failed) or the price. Before, a dash meant three
+found on CardTrader", "No offers", "Unavailable" (the request failed) or the price. Before, a dash meant three
 different things. The dash and the spinner carry screen-reader text ("Not loaded", "Loading"), and the
 same states appear in the mobile cards.
 

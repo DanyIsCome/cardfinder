@@ -58,11 +58,9 @@ describe('App', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Limited Edition Alpha' }))
 
     const prices = screen.getByRole('region', { name: 'Prices for Limited Edition Alpha' })
-    expect(await within(prices).findByText('Not found on CardTrader.')).toBeInTheDocument()
-    expect(within(prices).getByRole('link', { name: 'Search for Sol Ring on CardTrader' })).toHaveAttribute(
-      'href',
-      'https://www.cardtrader.com/en/manasearch_results?q=Sol%20Ring',
-    )
+    expect(await within(prices).findByText('Not found on CardTrader')).toBeInTheDocument()
+    // CardTrader's site search finds nothing without a login: no link.
+    expect(within(prices).queryByRole('link', { name: /search/i })).not.toBeInTheDocument()
     expect(screen.getByText('Limited Edition Alpha · #270 · Artifact')).toBeInTheDocument()
     expect(within(prices).getAllByText('€1,500.00').length).toBeGreaterThan(0)
   })
@@ -284,11 +282,8 @@ describe('App', () => {
     await userEvent.click(screen.getByRole('button', { name: /^All \d+ printings/ }))
     expect(within(table).getAllByText('Loading').length).toBeGreaterThan(0)
 
-    await waitFor(() => expect(cardtraderCell('Limited Edition Alpha')).toHaveTextContent('Not found'))
-    expect(within(cardtraderCell('Limited Edition Alpha')!).getByRole('link', { name: 'Not found on CardTrader: search for Sol Ring' })).toHaveAttribute(
-      'href',
-      'https://www.cardtrader.com/en/manasearch_results?q=Sol%20Ring',
-    )
+    await waitFor(() => expect(cardtraderCell('Limited Edition Alpha')).toHaveTextContent('Not found on CardTrader'))
+    expect(within(cardtraderCell('Limited Edition Alpha')!).queryByRole('link')).not.toBeInTheDocument()
     expect(cardtraderCell('No Offers Set')).toHaveTextContent('No offers')
     expect(cardtraderCell('Broken Set')).toHaveTextContent('Unavailable')
   })
@@ -300,7 +295,7 @@ describe('App', () => {
     expect(alpha).toHaveTextContent('CardTrader —Not loaded')
 
     await userEvent.click(screen.getByRole('button', { name: /^All \d+ printings/ }))
-    await waitFor(() => expect(alpha).toHaveTextContent('CardTrader Not found'))
+    await waitFor(() => expect(alpha).toHaveTextContent('CardTrader Not found on CardTrader'))
     expect(within(screen.getByRole('list')).getByRole('button', { name: /^Commander Legends/ })).toHaveTextContent('CardTrader Lowest€0.95')
   })
 

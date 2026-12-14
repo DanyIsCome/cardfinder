@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { ExternalLink, RotateCw } from 'lucide-react'
-import { ApiError, cardtraderSearchUrl, fetchCardtraderOffers, type CardtraderOffers, type Print } from '../api.ts'
+import { ApiError, fetchCardtraderOffers, type CardtraderOffers, type Print } from '../api.ts'
 import { formatCents, formatEuroString, pluralize } from '../format.ts'
 import { Alert, AlertDescription } from '@/components/ui/alert.tsx'
 import { Badge } from '@/components/ui/badge.tsx'
@@ -13,7 +13,6 @@ import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, Tabl
 
 interface PrintPricesProps {
   print: Print
-  cardName: string
   language: string | null
   onLanguageChange: (language: string | null) => void
 }
@@ -25,13 +24,13 @@ interface LanguageFilterProps {
 
 // Side-by-side comparison for one printing. The two sources are different
 // kinds of price, and the UI says so explicitly.
-export function PrintPrices({ print, cardName, language, onLanguageChange }: PrintPricesProps) {
+export function PrintPrices({ print, language, onLanguageChange }: PrintPricesProps) {
   return (
     // items-start: each panel keeps its own height. Stretched to the row, the shorter Cardmarket
     // panel would show a large empty area under its text.
     <section aria-label={`Prices for ${print.set_name}`} className="grid gap-4 xl:grid-cols-2 xl:items-start">
       <CardmarketPanel print={print} />
-      <CardtraderPanel printId={print.id} cardName={cardName} language={language} onLanguageChange={onLanguageChange} />
+      <CardtraderPanel printId={print.id} language={language} onLanguageChange={onLanguageChange} />
     </section>
   )
 }
@@ -102,7 +101,7 @@ function CardmarketPanel({ print }: { print: Print }) {
   )
 }
 
-function CardtraderPanel({ printId, cardName, language, onLanguageChange }: LanguageFilterProps & { printId: string; cardName: string }) {
+function CardtraderPanel({ printId, language, onLanguageChange }: LanguageFilterProps & { printId: string }) {
   const { data, error, isPending, refetch, isRefetching } = useQuery({
     queryKey: ['cardtrader', printId, language],
     queryFn: ({ signal }) => fetchCardtraderOffers(printId, language, signal),
@@ -125,21 +124,10 @@ function CardtraderPanel({ printId, cardName, language, onLanguageChange }: Lang
     >
       {isPending && <OffersSkeleton />}
       {error && <CardtraderError error={error} onRetry={() => refetch()} isRetrying={isRefetching} />}
-      {data === null && <NotFound cardName={cardName} />}
+      {/* "Not found", not "not listed": our matching can miss a printing that CardTrader sells. */}
+      {data === null && <p className="text-muted-foreground">Not found on CardTrader</p>}
       {data && <CardtraderOffersView offers={data} language={language} onLanguageChange={onLanguageChange} />}
     </Panel>
-  )
-}
-
-// Our matching found no CardTrader blueprint for this printing: CardTrader may still sell it.
-function NotFound({ cardName }: { cardName: string }) {
-  return (
-    <p className="text-muted-foreground">
-      Not found on CardTrader.{' '}
-      <a href={cardtraderSearchUrl(cardName)} target="_blank" rel="noopener noreferrer" className="underline underline-offset-4 hover:text-foreground">
-        Search for {cardName} on CardTrader
-      </a>
-    </p>
   )
 }
 

@@ -1,6 +1,6 @@
 # CardFinder
 
-TODO: opening sentence.
+I built this app to have an easy way to compare Magic card prices here in Europe.
 
 Search a Magic: The Gathering card, pick a printing, and compare live CardTrader offers with the daily
 Cardmarket reference price, with links to buy on both. Rails API backend, React frontend.
@@ -97,7 +97,7 @@ Caching, rate limits and the other design choices are explained in
   would need a shared store such as Redis or Solid Cache.
 - **Printings are capped at the first Scryfall page** (175). This only affects basic lands.
 - **The CardTrader currency** depends on the account that owns the token.
-- The Cardmarket link opens the product or search page provided by Scryfall, not a specific offer.
+- The Cardmarket link opens Scryfall's product or search page, not a specific offer.
 
 ## Next steps
 
@@ -105,7 +105,7 @@ Caching, rate limits and the other design choices are explained in
   full column is ready on the first visit.
 - A lookup table for CardTrader expansions whose codes differ from Scryfall's.
 - Condition and foil filters, and sorting offers by seller country to account for shipping.
-- Contract tests recorded with VCR, to catch upstream schema changes.
+- Contract tests recorded with VCR.
 - A Playwright end-to-end test of the main flow in CI.
 - TCGplayer prices in USD, which Scryfall already provides.
 - Affiliate links, with offers always ranked by price and never by commission.

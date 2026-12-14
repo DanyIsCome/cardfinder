@@ -12,13 +12,14 @@ Cardmarket reference price, with links to buy on both. Rails API backend, React 
 
 ## Highlights
 
-- **Exact printing match.** Every CardTrader blueprint carries the Scryfall id of its printing, so
-  offers belong to the exact printing, not just to the card name.
+- **Exact printing match.** CardTrader blueprints carry the Scryfall id of their printing, so offers
+  belong to the exact printing, not just to the card name. Blueprints without one are matched by
+  their Cardmarket id, then by collector number and name.
 - **The token stays on the server.** The Rails API is the only gateway to both upstream APIs. The
   browser never sees the personal CardTrader token.
 - **Light on CardTrader's API.** CardTrader allows 1 offers request per second. Opening a card asks for
-  one printing only. On request, the app loads the 20 printings cheapest on Cardmarket in about
-  20 seconds, or all of them.
+  one printing only. On request, a quick check asks about the 20 printings most likely to be cheapest
+  (lowest reference price first) in about 20 seconds, or the app loads all of them.
 - **Best price first.** The page opens on the cheapest printing on Cardmarket. A summary above the
   printings links the cheapest printing of each source.
 - **No test calls a real API**, and CI runs every check on every push.
@@ -74,8 +75,10 @@ To find the offers for a printing, the backend:
 
 1. finds the Magic expansions whose code ends with the Scryfall set code. CardTrader files commander
    decks, collector extras and promos under sibling codes (`dcmr`, `ccmr`, `pcmr`);
-2. downloads their blueprints one expansion at a time and maps `scryfall_id` to `blueprint_id`, stopping
-   at the first match;
+2. downloads their blueprints one expansion at a time and looks the printing up by `scryfall_id`. Some
+   blueprints have `scryfall_id: null` (Arcane Signet, Commander Masters #367, is one), so it then tries
+   the Scryfall `cardmarket_id` against the blueprints' `card_market_ids`, and last the collector number
+   with the card name. Each key is tried in every candidate expansion before the next, weaker one;
 3. requests the marketplace listings for that blueprint and condenses them into minimum prices per
    condition, finish and language. Sellers on vacation and graded copies are left out.
 
@@ -84,15 +87,22 @@ Caching, rate limits and the other design choices are explained in
 
 ## Known limitations
 
-- **The quick option checks 20 printings.** The cheapest CardTrader offer is usually among the 20
-  printings cheapest on Cardmarket, but not always. The summary says how many printings were checked,
+- **The quick check asks about 20 printings.** It picks the 20 with the lowest reference price. The
+  cheapest CardTrader offer is usually among them, but not always. The summary says how many printings were checked,
   and "All N printings" loads the rest: about two and a half minutes for Sol Ring's 143.
-- **The first load is slower.** The first visit to an expansion downloads its catalog. Each open page
+- **The first load is slower.** The first visit to an expansion downloads its catalog, which can take
+  up to 30 seconds; the CardTrader panel says so after a few seconds of waiting. Each open page
   runs its own queue, so several users share the same server throttle.
 - **The default printing uses the daily reference price.** The cheapest printing on Cardmarket may not
   be the cheapest on CardTrader.
 - **Expansion matching relies on set codes.** A printing that CardTrader files under an unrelated code
-  shows "Not listed" even if it is sold there.
+  shows "Not found on CardTrader" even if it is sold there. For example, Arcane Signet from Foundations
+  Commander (`fdc` #1) sits in CardTrader's `fdns` (Foundations: Starter Collection). The message links
+  to a CardTrader search for the card.
+- **Reference prices are shown as Scryfall publishes them; occasional outliers happen.** For example,
+  Counterspell from Secret Lair (#7120) has had a Cardmarket reference of €0.02 while its CardTrader
+  offers started above €20, so the page opened on that printing and "Best price" showed €0.02. The app
+  does not filter these values.
 - **Cache and throttle are per process.** Correct for a single process. Several Puma workers or hosts
   would need a shared store such as Redis or Solid Cache.
 - **Printings are capped at the first Scryfall page** (175). This only affects basic lands.

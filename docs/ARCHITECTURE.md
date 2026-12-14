@@ -30,8 +30,22 @@ Cache lifetimes follow how fast each source changes (`Rails.cache`, memory store
 | CardTrader offers | 10 min | Real offers move, but `/marketplace/products` allows 1 request per second |
 | Cheapest CardTrader offer per printing | 1 h | The printings table needs it for every printing; reopening a card should cost no requests |
 
-For blueprints, only the `scryfall_id → blueprint_id` map is cached, which keeps large expansions small
-in memory.
+For blueprints, only three lookup maps are cached per expansion, which keeps large expansions small in
+memory: `scryfall_id`, Cardmarket id, and collector number with name, each to `blueprint_id`. Most
+blueprints carry a `scryfall_id`, but not all: in Commander Masters, 16 of 451 cards have
+`scryfall_id: null` (Arcane Signet #367 among them), while every one has its Cardmarket id and
+collector number. The lookup tries the keys from the most to the least exact, each one across all
+candidate expansions, so a weaker key never wins over an exact match in a sibling expansion. The name
+check uses the front face, because CardTrader names double-faced cards by their front face only.
+
+**"Not found", not "not listed".** When no key matches, the UI says "Not found on CardTrader" and links
+to CardTrader's own search for the card. The match can miss a printing that CardTrader does sell (an
+unrelated expansion code, for example), so the app does not claim it is absent.
+
+**The first catalog download is announced.** The first request for an expansion downloads its blueprint
+export, several MB, which can take up to 30 seconds. After 3 seconds of waiting, the CardTrader panel
+replaces its skeleton text with "Loading the CardTrader catalog for this set: the first time can take
+up to 30 seconds." A quick answer never shows it.
 
 A small `Throttle` spaces upstream calls: one every 1.1 s for CardTrader offers, which leaves a margin
 for jitter, and 10 per second for Scryfall. Each request reserves the next free slot and sleeps outside
@@ -41,9 +55,12 @@ thread. An upstream `429` gets the same answer. The UI then offers a retry.
 **CardTrader prices for every printing load only on request.** Sol Ring has 143 printings. Asking for
 all of them on every page view would keep CardTrader's API busy for over two minutes per visitor. So
 opening a card loads the offers of the selected printing only, through its price panel. The printings
-table offers two buttons: the 20 printings cheapest on Cardmarket (about 20 seconds), or all of them.
-The cheapest CardTrader offer is usually among those 20, and the summary says how many printings were
-checked. The queue asks for one printing at a time, so the throttle never has to refuse a request. It
+table offers two buttons: "Quick check: 20 printings" (about 20 seconds) or "All N printings". The quick
+check asks about the 20 printings with the lowest Cardmarket reference price, because the cheapest
+CardTrader offer is usually among them, and the summary says how many printings were checked. No text
+of the CardTrader loader names Cardmarket: the reference price only decides the order of the questions,
+and naming it there made users think the prices came from Cardmarket. A line under the buttons explains
+the choice instead. The queue asks for one printing at a time, so the throttle never has to refuse a request. It
 can be stopped. The selected printing's panel uses its own request and never waits behind the queue.
 Offers the panel already loaded fill their cell without a new request.
 
@@ -54,7 +71,7 @@ calling CardTrader. The panel keeps the full offers with the 10-minute cache.
 **The default printing and the best price use Cardmarket.** The page opens on the printing with the
 lowest Cardmarket reference price, because that price arrives with the card. CardTrader prices arrive
 later, and they never change the selection under the user. The "Best price" summary adds the cheapest
-CardTrader offer once the 20 cheapest on Cardmarket are loaded. Until every printing is, it says how
+CardTrader offer once the quick check is done. Until every printing is, it says how
 many were checked, so a partial minimum is never presented as the overall one.
 
 ## Frontend
@@ -100,11 +117,12 @@ pill, the default printing and the "Best price" summary all use this same displa
 disagree with what the user sees. As a consequence, a foil-only printing can be the cheapest.
 
 **"Lowest" pills.** Every printing that ties for the lowest price of a column gets the pill. The
-CardTrader pill follows the same rule as the CardTrader best price: it appears once the 20 printings
-cheapest on Cardmarket are loaded.
+CardTrader pill follows the same rule as the CardTrader best price: it appears once the quick check is
+done.
 
 **CardTrader cell states.** Each cell shows one state: not loaded (a dash), loading (a spinner), "Not
-listed", "No offers", "Unavailable" (the request failed) or the price. Before, a dash meant three
+found" (a link to the CardTrader search in the table; plain text in the mobile cards, which are
+buttons), "No offers", "Unavailable" (the request failed) or the price. Before, a dash meant three
 different things. The dash and the spinner carry screen-reader text ("Not loaded", "Loading"), and the
 same states appear in the mobile cards.
 

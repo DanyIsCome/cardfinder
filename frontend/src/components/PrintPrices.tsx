@@ -1,7 +1,7 @@
-import type { ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { ExternalLink, RotateCw } from 'lucide-react'
-import { ApiError, fetchCardtraderOffers, type CardtraderOffers, type Print } from '../api.ts'
+import { ApiError, cardtraderSearchUrl, fetchCardtraderOffers, type CardtraderOffers, type Print } from '../api.ts'
 import { formatCents, formatEuroString, pluralize } from '../format.ts'
 import { Alert, AlertDescription } from '@/components/ui/alert.tsx'
 import { Badge } from '@/components/ui/badge.tsx'
@@ -13,6 +13,7 @@ import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, Tabl
 
 interface PrintPricesProps {
   print: Print
+  cardName: string
   language: string | null
   onLanguageChange: (language: string | null) => void
 }
@@ -24,13 +25,13 @@ interface LanguageFilterProps {
 
 // Side-by-side comparison for one printing. The two sources are different
 // kinds of price, and the UI says so explicitly.
-export function PrintPrices({ print, language, onLanguageChange }: PrintPricesProps) {
+export function PrintPrices({ print, cardName, language, onLanguageChange }: PrintPricesProps) {
   return (
     // items-start: each panel keeps its own height. Stretched to the row, the shorter Cardmarket
     // panel would show a large empty area under its text.
     <section aria-label={`Prices for ${print.set_name}`} className="grid gap-4 xl:grid-cols-2 xl:items-start">
       <CardmarketPanel print={print} />
-      <CardtraderPanel printId={print.id} language={language} onLanguageChange={onLanguageChange} />
+      <CardtraderPanel printId={print.id} cardName={cardName} language={language} onLanguageChange={onLanguageChange} />
     </section>
   )
 }
@@ -101,7 +102,7 @@ function CardmarketPanel({ print }: { print: Print }) {
   )
 }
 
-function CardtraderPanel({ printId, language, onLanguageChange }: LanguageFilterProps & { printId: string }) {
+function CardtraderPanel({ printId, cardName, language, onLanguageChange }: LanguageFilterProps & { printId: string; cardName: string }) {
   const { data, error, isPending, refetch, isRefetching } = useQuery({
     queryKey: ['cardtrader', printId, language],
     queryFn: ({ signal }) => fetchCardtraderOffers(printId, language, signal),
@@ -124,16 +125,43 @@ function CardtraderPanel({ printId, language, onLanguageChange }: LanguageFilter
     >
       {isPending && <OffersSkeleton />}
       {error && <CardtraderError error={error} onRetry={() => refetch()} isRetrying={isRefetching} />}
-      {data === null && <p className="text-muted-foreground">This printing is not listed on CardTrader.</p>}
+      {data === null && <NotFound cardName={cardName} />}
       {data && <CardtraderOffersView offers={data} language={language} onLanguageChange={onLanguageChange} />}
     </Panel>
   )
 }
 
+// Our matching found no CardTrader blueprint for this printing: CardTrader may still sell it.
+function NotFound({ cardName }: { cardName: string }) {
+  return (
+    <p className="text-muted-foreground">
+      Not found on CardTrader.{' '}
+      <a href={cardtraderSearchUrl(cardName)} target="_blank" rel="noopener noreferrer" className="underline underline-offset-4 hover:text-foreground">
+        Search for {cardName} on CardTrader
+      </a>
+    </p>
+  )
+}
+
+// The first request for a set makes the server download its CardTrader catalog (several MB).
+const SLOW_HINT_DELAY_MS = 3000
+
 function OffersSkeleton() {
+  const [isSlow, setIsSlow] = useState(false)
+  useEffect(() => {
+    const timer = setTimeout(() => setIsSlow(true), SLOW_HINT_DELAY_MS)
+    return () => clearTimeout(timer)
+  }, [])
+
   return (
     <div role="status" className="space-y-3">
-      <span className="sr-only">Loading CardTrader offers…</span>
+      {isSlow ? (
+        <p className="text-sm text-muted-foreground">
+          Loading the CardTrader catalog for this set: the first time can take up to 30 seconds.
+        </p>
+      ) : (
+        <span className="sr-only">Loading CardTrader offers…</span>
+      )}
       <Skeleton className="h-8 w-24" />
       {Array.from({ length: 4 }, (_, index) => (
         <Skeleton key={index} className="h-6" />
